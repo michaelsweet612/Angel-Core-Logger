@@ -29,6 +29,18 @@ namespace AngelSystemLoggerPro
         public bool LogWindowsServices { get; set; }
         public bool LogFileDrops { get; set; }
         public bool LogStartupChanges { get; set; }
+        public bool LogBatteryStatus { get; set; }
+        public bool LogNotifications { get; set; }
+
+        // Alternate / schedule & security alert settings
+        public int BatteryIntervalMinutes { get; set; }
+        public bool AutoPauseResumeEnabled { get; set; }
+        public int AutoRunMinutes { get; set; }
+        public int AutoPauseMinutes { get; set; }
+        public bool EnableSecurityNotifications { get; set; }
+
+        // Persistent per-app verdicts remembered across relaunches: "SAFE", "SUSPICIOUS", "THREAT"
+        public Dictionary<string, string> ProcessVerdicts { get; set; }
 
         public List<string> ExcludedProcesses { get; set; }
 
@@ -58,6 +70,15 @@ namespace AngelSystemLoggerPro
             LogWindowsServices = true;
             LogFileDrops = true;
             LogStartupChanges = true;
+            LogBatteryStatus = true;
+            LogNotifications = true;
+
+            BatteryIntervalMinutes = 5;
+            AutoPauseResumeEnabled = false;
+            AutoRunMinutes = 10;
+            AutoPauseMinutes = 2;
+            EnableSecurityNotifications = true;
+            ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             ExcludedProcesses = new List<string> { "AngelSystemLoggerPro", "Start-LocalLogger" };
         }
@@ -110,7 +131,18 @@ namespace AngelSystemLoggerPro
                             if (!rawDict.ContainsKey("LogWindowsServices")) loaded.LogWindowsServices = true;
                             if (!rawDict.ContainsKey("LogFileDrops")) loaded.LogFileDrops = true;
                             if (!rawDict.ContainsKey("LogStartupChanges")) loaded.LogStartupChanges = true;
+                            if (!rawDict.ContainsKey("LogBatteryStatus")) loaded.LogBatteryStatus = true;
+                            if (!rawDict.ContainsKey("LogNotifications")) loaded.LogNotifications = true;
+                            if (!rawDict.ContainsKey("BatteryIntervalMinutes") || loaded.BatteryIntervalMinutes < 1) loaded.BatteryIntervalMinutes = 5;
+                            if (!rawDict.ContainsKey("AutoRunMinutes") || loaded.AutoRunMinutes < 1) loaded.AutoRunMinutes = 10;
+                            if (!rawDict.ContainsKey("AutoPauseMinutes") || loaded.AutoPauseMinutes < 1) loaded.AutoPauseMinutes = 2;
+                            if (!rawDict.ContainsKey("EnableSecurityNotifications")) loaded.EnableSecurityNotifications = true;
                         }
+                        if (loaded.ProcessVerdicts == null)
+                            loaded.ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        else
+                            loaded.ProcessVerdicts = new Dictionary<string, string>(loaded.ProcessVerdicts, StringComparer.OrdinalIgnoreCase);
+
                         if (loaded.ExcludedProcesses == null)
                             loaded.ExcludedProcesses = new List<string>();
                         if (!loaded.ExcludedProcesses.Exists(p => p.Equals("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase)))
@@ -244,6 +276,60 @@ namespace AngelSystemLoggerPro
         public Brush BadgeForeground { get; set; }
         public Brush DotBrush { get; set; }
         public Brush TrustBrush { get; set; }
+
+        private string _verdict = "SAFE";
+        public string Verdict
+        {
+            get { return _verdict; }
+            set
+            {
+                if (_verdict != value)
+                {
+                    _verdict = value;
+                    OnPropertyChanged("Verdict");
+                    OnPropertyChanged("VerdictBadgeText");
+                }
+            }
+        }
+
+        private string _verdictReason = "";
+        public string VerdictReason
+        {
+            get { return _verdictReason; }
+            set
+            {
+                if (_verdictReason != value)
+                {
+                    _verdictReason = value;
+                    OnPropertyChanged("VerdictReason");
+                }
+            }
+        }
+
+        private Brush _verdictBg;
+        public Brush VerdictBg
+        {
+            get { return _verdictBg; }
+            set { _verdictBg = value; OnPropertyChanged("VerdictBg"); }
+        }
+
+        private Brush _verdictFg;
+        public Brush VerdictFg
+        {
+            get { return _verdictFg; }
+            set { _verdictFg = value; OnPropertyChanged("VerdictFg"); }
+        }
+
+        public string VerdictBadgeText
+        {
+            get
+            {
+                if (_verdict == "THREAT") return "✖ THREAT";
+                if (_verdict == "SUSPICIOUS") return "⚠ SUSPICIOUS";
+                if (_verdict == "TRUSTED") return "✓ TRUSTED";
+                return "✓ GOOD";
+            }
+        }
 
         public event PropertyChangedEventHandler PropertyChanged;
         protected void OnPropertyChanged(string name)

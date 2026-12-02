@@ -57,6 +57,8 @@ namespace AngelSystemLoggerPro
 
         // State
         private bool _isPaused = false;
+        private DispatcherTimer _autoCycleTimer;
+        private readonly Dictionary<string, DateTime> _lastSecurityAlertByProc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private string _activeMainTab = "ACTIVITY"; // ACTIVITY, HIDDEN, NETWORK, STARTUP
         private string _activeNetSubTab = "CONNS";  // CONNS, LISTEN, PRIVACY
         private string _activeStartSubTab = "STARTUP"; // STARTUP, TASKS, DROPS
@@ -155,6 +157,8 @@ namespace AngelSystemLoggerPro
             DispatcherTimer diskTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             diskTimer.Tick += (s, e) => UpdateDiskSpaceInfo();
             diskTimer.Start();
+
+            ConfigureAutoPauseResumeTimer();
 
             this.Closing += MainWindow_Closing;
             this.Closed += (s, e) => CleanupAndExit();
@@ -322,6 +326,7 @@ namespace AngelSystemLoggerPro
                     ContextMenuStrip = menu
                 };
                 _trayIcon.DoubleClick += (s, e) => BringToForeground();
+                _trayIcon.BalloonTipClicked += (s, e) => BringToForeground();
             }
             catch { }
         }
@@ -535,7 +540,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.1.1' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.2.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -709,7 +714,7 @@ namespace AngelSystemLoggerPro
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='136'/>
                                     <ColumnDefinition Width='*'/>
-                                    <ColumnDefinition Width='76'/>
+                                    <ColumnDefinition Width='104'/>
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column='0' VerticalAlignment='Top'>
@@ -728,7 +733,12 @@ namespace AngelSystemLoggerPro
                                     <TextBlock Text='{Binding Details}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
                                 </StackPanel>
 
-                                <TextBlock Grid.Column='2' Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right' VerticalAlignment='Top'/>
+                                <StackPanel Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Top'>
+                                    <TextBlock Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right'/>
+                                    <Border Background='{Binding VerdictBg}' CornerRadius='4' Padding='6,2' HorizontalAlignment='Right' Margin='0,5,0,0'>
+                                        <TextBlock Text='{Binding VerdictBadgeText}' Foreground='{Binding VerdictFg}' FontSize='9.5' FontWeight='Bold' FontFamily='Consolas'/>
+                                    </Border>
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -1509,8 +1519,67 @@ namespace AngelSystemLoggerPro
                 this,
                 item,
                 procName => MuteProcess(procName),
-                ev => ExportSingleEventPdf(ev));
+                ev => ExportSingleEventPdf(ev),
+                (procName, verdict) => SetProcessVerdict(procName, verdict));
             dlg.ShowDialog();
+        }
+
+        private void SetProcessVerdict(string processName, string verdict)
+        {
+            string key = ThreatAnalyzer.NormalizeProcessKey(processName);
+            if (string.IsNullOrEmpty(key)) return;
+            if (_settings.ProcessVerdicts == null)
+                _settings.ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            _settings.ProcessVerdicts[key] = verdict;
+            _settings.Save();
+
+            foreach (ActivityEventItem ev in _allEvents)
+            {
+                if (ThreatAnalyzer.NormalizeProcessKey(ev.ProcessName) == key)
+                {
+                    ThreatAnalyzer.EvaluateEvent(ev, _settings);
+                }
+            }
+
+            string label = verdict == "SAFE" ? "Trusted / Safe (no future alerts)" : (verdict == "THREAT" ? "Threat" : "Suspicious (Watch)");
+            AddSyntheticEvent("SECURITY", "VERDICT SAVED",
+                string.Format("Marked {0} as {1}", processName, label),
+                "Remembered permanently across relaunches in settings.json",
+                "Process Key: " + key + " -> " + verdict,
+                verdict == "THREAT" ? "Warning" : "Success");
+        }
+
+        private void ConfigureAutoPauseResumeTimer()
+        {
+            if (_autoCycleTimer != null)
+            {
+                _autoCycleTimer.Stop();
+                _autoCycleTimer = null;
+            }
+            if (!_settings.AutoPauseResumeEnabled) return;
+
+            int mins = _isPaused ? Math.Max(1, _settings.AutoPauseMinutes) : Math.Max(1, _settings.AutoRunMinutes);
+            _autoCycleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(mins) };
+            _autoCycleTimer.Tick += (s, e) =>
+            {
+                if (!_settings.AutoPauseResumeEnabled)
+                {
+                    if (_autoCycleTimer != null) _autoCycleTimer.Stop();
+                    return;
+                }
+                bool nextPaused = !_isPaused;
+                SetPauseState(nextPaused);
+                AddSyntheticEvent("SYSTEM", nextPaused ? "AUTO PAUSED" : "AUTO RESUMED",
+                    nextPaused
+                        ? string.Format("Scheduled pause started (will resume in {0} min)", _settings.AutoPauseMinutes)
+                        : string.Format("Scheduled monitoring resumed (next pause in {0} min)", _settings.AutoRunMinutes),
+                    "Automatic Pause & Resume cycle from Settings -> Schedule & Display",
+                    string.Format("Run: {0}m | Pause: {1}m", _settings.AutoRunMinutes, _settings.AutoPauseMinutes),
+                    "Info");
+                ConfigureAutoPauseResumeTimer();
+            };
+            _autoCycleTimer.Start();
         }
 
         private void MuteProcess(string procName)
@@ -1586,6 +1655,8 @@ namespace AngelSystemLoggerPro
                     _startupToggle.IsChecked = StartupManager.IsRegisteredInStartup();
                     ApplyIpMaskToCollections();
                     UpdateSettingsButtonLabel();
+                    ConfigureAutoPauseResumeTimer();
+                    foreach (ActivityEventItem ev in _allEvents) ThreatAnalyzer.EvaluateEvent(ev, _settings);
                     if (_eventsView != null) _eventsView.Refresh();
                 },
                 () => ExportFullReport(),
@@ -1955,7 +2026,41 @@ namespace AngelSystemLoggerPro
                 });
             }
 
+            bool shouldNotify = ThreatAnalyzer.EvaluateEvent(item, _settings);
             InsertActivityItem(item);
+
+            if (shouldNotify && _settings.EnableSecurityNotifications)
+            {
+                ShowSecurityNotification(item);
+            }
+        }
+
+        private void ShowSecurityNotification(ActivityEventItem item)
+        {
+            if (item == null || _trayIcon == null) return;
+            string procKey = ThreatAnalyzer.NormalizeProcessKey(item.ProcessName);
+            if (string.IsNullOrEmpty(procKey)) procKey = item.Badge ?? "system";
+
+            DateTime lastAlert;
+            if (_lastSecurityAlertByProc.TryGetValue(procKey, out lastAlert) &&
+                (DateTime.UtcNow - lastAlert).TotalSeconds < 60)
+            {
+                return;
+            }
+            _lastSecurityAlertByProc[procKey] = DateTime.UtcNow;
+
+            string appLabel = string.IsNullOrEmpty(item.ProcessName) ? (item.Badge ?? "Unknown Process") : item.ProcessName;
+            string title = item.Verdict == "THREAT" ? "Security: Threat Detected" : "Security: Suspicious Activity";
+            string body = string.Format("{0}: {1} Open Angel Core Logger to investigate for further actions.",
+                appLabel, item.VerdictReason);
+            if (body.Length > 240) body = body.Substring(0, 237) + "...";
+
+            try
+            {
+                _trayIcon.ShowBalloonTip(5000, title, body,
+                    item.Verdict == "THREAT" ? WinForms.ToolTipIcon.Error : WinForms.ToolTipIcon.Warning);
+            }
+            catch { }
         }
 
         private void AddSyntheticEvent(string category, string badge, string title, string subtitle, string details, string severity)
@@ -1980,6 +2085,7 @@ namespace AngelSystemLoggerPro
                 DotBrush = dotBrush,
                 TrustBrush = ProcessActionHelper.MakeFrozenBrush("#34D399")
             };
+            ThreatAnalyzer.ApplyVerdict(item, "SAFE", "Angel Core Logger system event.");
             InsertActivityItem(item);
         }
 

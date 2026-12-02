@@ -50,6 +50,9 @@ $Settings = [ordered]@{
     LogWindowsServices     = $true
     LogFileDrops           = $true
     LogStartupChanges      = $true
+    LogBatteryStatus       = $true
+    BatteryIntervalMinutes = 5
+    LogNotifications       = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -78,6 +81,11 @@ function Sync-ExternalSettings {
                     if ($null -ne $raw.LogWindowsServices)     { $Settings.LogWindowsServices    = [bool]$raw.LogWindowsServices }
                     if ($null -ne $raw.LogFileDrops)           { $Settings.LogFileDrops          = [bool]$raw.LogFileDrops }
                     if ($null -ne $raw.LogStartupChanges)      { $Settings.LogStartupChanges     = [bool]$raw.LogStartupChanges }
+                    if ($null -ne $raw.LogBatteryStatus)       { $Settings.LogBatteryStatus      = [bool]$raw.LogBatteryStatus }
+                    if ($null -ne $raw.BatteryIntervalMinutes -and [int]$raw.BatteryIntervalMinutes -ge 1) {
+                        $Settings.BatteryIntervalMinutes = [int]$raw.BatteryIntervalMinutes
+                    }
+                    if ($null -ne $raw.LogNotifications)       { $Settings.LogNotifications      = [bool]$raw.LogNotifications }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -1233,6 +1241,105 @@ while ($true) {
         }
         if ($null -eq $PrivacyNow) { $PrivacyNow = Get-HardwarePrivacyEntries }
         Emit-FullSystemSnapshot -ProcSnapshot $Procs -NetSnap $NetSnap -PrivacyEntries $PrivacyNow -AllTasks $AllTasks
+    }
+
+    # --- H. Battery Percentage & Power State Monitor ---
+    if ($Settings.LogBatteryStatus -and ($LoopCounter -eq 1 -or $LoopCounter % 5 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -ne $bat) {
+                $pct = [int]$bat.EstimatedChargeRemaining
+                $statusCode = [int]$bat.BatteryStatus
+                $isPlugged = ($statusCode -in @(2, 6, 7, 8, 9))
+                $stateText = if ($statusCode -eq 2) { "Plugged In (AC)" }
+                             elseif ($statusCode -in @(6, 7, 8, 9)) { "Charging" }
+                             elseif ($statusCode -eq 1) { "On Battery (Discharging)" }
+                             else { "Battery Status $statusCode" }
+                $runMin = if ($bat.EstimatedRunTime -and $bat.EstimatedRunTime -lt 100000) { "$($bat.EstimatedRunTime) min remaining" } else { "Calculating / AC Power" }
+
+                $nowUtc = [DateTime]::UtcNow
+                $shouldEmitBat = $false
+                $batReason = "Scheduled battery check"
+                if ($null -eq $script:LastBatteryEmitUtc) {
+                    $shouldEmitBat = $true
+                    $batReason = "Initial battery status"
+                } elseif ($script:LastBatteryPlugged -ne $isPlugged) {
+                    $shouldEmitBat = $true
+                    $batReason = if ($isPlugged) { "Power adapter connected" } else { "Power adapter disconnected" }
+                } elseif (($nowUtc - $script:LastBatteryEmitUtc).TotalMinutes -ge [Math]::Max(1, $Settings.BatteryIntervalMinutes)) {
+                    $shouldEmitBat = $true
+                    $batReason = "Periodic battery check (every $($Settings.BatteryIntervalMinutes) min)"
+                } elseif ($pct -le 20 -and $script:LastBatteryPct -gt 20) {
+                    $shouldEmitBat = $true
+                    $batReason = "Low battery threshold reached"
+                }
+
+                if ($shouldEmitBat) {
+                    $script:LastBatteryEmitUtc = $nowUtc
+                    $script:LastBatteryPct = $pct
+                    $script:LastBatteryPlugged = $isPlugged
+                    $batSev = if ($pct -le 15 -and -not $isPlugged) { "Warning" } else { "Info" }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "BATTERY" `
+                        -Title "Battery at $pct% ($stateText)" `
+                        -Subtitle "$batReason - $runMin" `
+                        -Details "Charge: $pct% | State: $stateText | Interval: $($Settings.BatteryIntervalMinutes) min" `
+                        -Severity $batSev -Publisher "Windows Power Manager" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- I. Windows Notification Popup Monitor (detects toast popups & likely source app) ---
+    if ($Settings.LogNotifications -and ($LoopCounter % 2 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $wpnDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Notifications"
+            $wpnWal = Join-Path $wpnDir "wpndatabase.db-wal"
+            $wpnDb  = Join-Path $wpnDir "wpndatabase.db"
+            $targetFile = if (Test-Path $wpnWal) { $wpnWal } elseif (Test-Path $wpnDb) { $wpnDb } else { $null }
+            if ($targetFile) {
+                $fi = Get-Item $targetFile -ErrorAction SilentlyContinue
+                if ($fi) {
+                    if ($null -eq $script:LastWpnWriteUtc) {
+                        $script:LastWpnWriteUtc = $fi.LastWriteTimeUtc
+                    } elseif ($fi.LastWriteTimeUtc -gt $script:LastWpnWriteUtc) {
+                        $script:LastWpnWriteUtc = $fi.LastWriteTimeUtc
+                        $causeApp = "Windows Notification Service"
+                        $causePath = ""
+                        try {
+                            # Inspect tail bytes of WAL/DB for recent app identifier (AUMID / .exe)
+                            $fs = [System.IO.File]::Open($targetFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+                            try {
+                                $len = [int][Math]::Min(32768, $fs.Length)
+                                if ($len -gt 0) {
+                                    $fs.Seek(-$len, [System.IO.SeekOrigin]::End) | Out-Null
+                                    $buf = New-Object byte[] $len
+                                    $read = $fs.Read($buf, 0, $len)
+                                    $ascii = [System.Text.Encoding]::ASCII.GetString($buf, 0, $read)
+                                    $matches = [regex]::Matches($ascii, '(?i)([A-Za-z0-9_\.-]{3,40}\.exe|Microsoft\.[A-Za-z0-9\.]{3,35}|Discord|Slack|Teams|Chrome|Edge|Firefox|WhatsApp|Telegram|Spotify|Steam|Outlook)')
+                                    if ($matches.Count -gt 0) {
+                                        $candidate = $matches[$matches.Count - 1].Value
+                                        if ($candidate -notmatch '(?i)AngelSystemLoggerPro|wpn') {
+                                            $causeApp = $candidate
+                                        }
+                                    }
+                                }
+                            } finally {
+                                $fs.Close()
+                            }
+                        } catch { }
+
+                        if ($causeApp -notmatch '(?i)AngelSystemLoggerPro') {
+                            Emit-ActivityEvent -Category "SYSTEM" -Badge "NOTIFICATION" `
+                                -Title "Windows notification popup triggered by $causeApp" `
+                                -Subtitle "Windows Push Notification database updated when a toast/alert appeared" `
+                                -Details "Source: $causeApp | Store: $(Split-Path $targetFile -Leaf)" `
+                                -Severity "Info" -ProcessName $causeApp -ProcessPath $causePath `
+                                -Publisher "Windows Notification Platform" -IsSigned $true
+                        }
+                    }
+                }
+            }
+        } catch { }
     }
 
     Start-Sleep -Milliseconds $Settings.PollIntervalMs

@@ -10,8 +10,8 @@ using System.Windows;
 [assembly: AssemblyCompany("Angel Core Logger")]
 [assembly: AssemblyProduct("Angel Core Logger")]
 [assembly: AssemblyCopyright("Copyright (c) 2026")]
-[assembly: AssemblyVersion("3.1.1.0")]
-[assembly: AssemblyFileVersion("3.1.1.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 namespace AngelSystemLoggerPro
 {

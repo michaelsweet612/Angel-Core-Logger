@@ -175,7 +175,12 @@ namespace AngelSystemLoggerPro
             _updateNowBtn = (Button)root.FindName("UpdateNowBtn");
 
             titleText.Text = _info.ReleaseTitle ?? ("Angel Core Logger " + _info.TagName);
-            versionText.Text = string.Format("Installed: v{0}   →   Latest: v{1}", _info.CurrentVersion, _info.LatestVersion);
+            versionText.Inlines.Clear();
+            versionText.Inlines.Add(new System.Windows.Documents.Run("Installed: ") { Foreground = ProcessActionHelper.MakeFrozenBrush("#A1A1AA") });
+            versionText.Inlines.Add(new System.Windows.Documents.Run("v" + _info.CurrentVersion) { Foreground = ProcessActionHelper.MakeFrozenBrush("#F87171"), FontWeight = FontWeights.Bold });
+            versionText.Inlines.Add(new System.Windows.Documents.Run("   →   ") { Foreground = ProcessActionHelper.MakeFrozenBrush("#71717A") });
+            versionText.Inlines.Add(new System.Windows.Documents.Run("Latest: ") { Foreground = ProcessActionHelper.MakeFrozenBrush("#A1A1AA") });
+            versionText.Inlines.Add(new System.Windows.Documents.Run("v" + _info.LatestVersion) { Foreground = ProcessActionHelper.MakeFrozenBrush("#34D399"), FontWeight = FontWeights.Bold });
             notesBox.Text = _info.ReleaseNotes ?? "Improvements and bug fixes.";
 
             _openGitHubBtn.Click += (s, e) =>

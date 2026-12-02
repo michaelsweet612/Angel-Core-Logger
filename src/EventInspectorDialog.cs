@@ -12,19 +12,26 @@ namespace AngelSystemLoggerPro
         private readonly ActivityEventItem _item;
         private readonly Action<string> _onMuteProcess;
         private readonly Action<ActivityEventItem> _onExportEventPdf;
+        private readonly Action<string, string> _onSetVerdict;
+
+        private Border _verdictBanner;
+        private TextBlock _verdictTitleText;
+        private TextBlock _verdictReasonText;
 
         public EventInspectorDialog(Window owner, ActivityEventItem item,
-            Action<string> onMuteProcess, Action<ActivityEventItem> onExportEventPdf)
+            Action<string> onMuteProcess, Action<ActivityEventItem> onExportEventPdf,
+            Action<string, string> onSetVerdict)
         {
             this.Owner = owner;
             _item = item;
             _onMuteProcess = onMuteProcess;
             _onExportEventPdf = onExportEventPdf;
+            _onSetVerdict = onSetVerdict;
 
             this.Title = "Event Inspector - " + (item.Badge ?? "X-Ray Details");
             Rect wa = SystemParameters.WorkArea;
-            this.Width = Math.Min(600, Math.Max(440, wa.Width - 60));
-            this.Height = Math.Min(600, Math.Max(440, wa.Height - 60));
+            this.Width = Math.Min(640, Math.Max(460, wa.Width - 60));
+            this.Height = Math.Min(650, Math.Max(460, wa.Height - 60));
             this.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             this.WindowStyle = WindowStyle.None;
             this.AllowsTransparency = true;
@@ -47,7 +54,7 @@ namespace AngelSystemLoggerPro
             <Setter Property='BorderBrush' Value='#383844'/>
             <Setter Property='FontSize' Value='12'/>
             <Setter Property='Cursor' Value='Hand'/>
-            <Setter Property='Padding' Value='12,6'/>
+            <Setter Property='Padding' Value='11,6'/>
             <Setter Property='Template'>
                 <Setter.Value>
                     <ControlTemplate TargetType='Button'>
@@ -98,7 +105,7 @@ namespace AngelSystemLoggerPro
             <Grid>
                 <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                     <TextBlock Text='EVENT INSPECTOR' Foreground='#F4F4F5' FontSize='13' FontWeight='Bold' FontFamily='Consolas' VerticalAlignment='Center'/>
-                    <TextBlock Text='  •  X-RAY DETAILS' Foreground='#D5A449' FontSize='11' FontWeight='Bold' FontFamily='Consolas' VerticalAlignment='Center'/>
+                    <TextBlock Text='  •  X-RAY &amp; SECURITY VERDICT' Foreground='#D5A449' FontSize='11' FontWeight='Bold' FontFamily='Consolas' VerticalAlignment='Center'/>
                 </StackPanel>
                 <Button x:Name='InspCloseX' Content='✕' Width='32' Height='28' HorizontalAlignment='Right' VerticalAlignment='Center'
                         Background='Transparent' Foreground='#A1A1AA' BorderThickness='0' Cursor='Hand' FontSize='13'/>
@@ -107,6 +114,22 @@ namespace AngelSystemLoggerPro
 
         <ScrollViewer Grid.Row='1' VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled' Padding='18,14'>
             <StackPanel>
+                <!-- SECURITY ASSESSMENT BANNER -->
+                <Border x:Name='VerdictBanner' Background='#162E28' BorderBrush='#10B981' BorderThickness='1' CornerRadius='8' Padding='13,10' Margin='0,0,0,12'>
+                    <StackPanel>
+                        <TextBlock x:Name='VerdictTitleText' Text='SECURITY ASSESSMENT: ✓ GOOD' FontSize='11.5' FontWeight='Bold' FontFamily='Consolas' Foreground='#34D399'/>
+                        <TextBlock x:Name='VerdictReasonText' Text='No suspicious indicators detected.' FontSize='12' Foreground='#E4E4E7' TextWrapping='Wrap' Margin='0,3,0,8'/>
+                        <WrapPanel>
+                            <Button x:Name='MarkSafeBtn' Style='{StaticResource InspDarkBtn}' Content='✓ Mark Safe (Leave Alone)' Foreground='#34D399' Margin='0,0,6,4'
+                                    ToolTip='Remember this app as Safe/Clear across launches and never show security alerts for it again'/>
+                            <Button x:Name='MarkSuspiciousBtn' Style='{StaticResource InspDarkBtn}' Content='⚠ Mark Suspicious (Watch)' Foreground='#FBBF24' Margin='0,0,6,4'
+                                    ToolTip='Remember this app as Suspicious for ongoing monitoring across launches without terminating it'/>
+                            <Button x:Name='MarkThreatBtn' Style='{StaticResource InspDarkBtn}' Content='✖ Mark as Threat' Foreground='#F87171' Margin='0,0,0,4'
+                                    ToolTip='Remember this app as a Threat across launches'/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
                 <Border Background='#202026' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                     <StackPanel>
                         <Grid Margin='0,0,0,8'>
@@ -171,6 +194,13 @@ namespace AngelSystemLoggerPro
             ((Button)root.FindName("InspCloseX")).Click += (s, e) => this.Close();
             ((Button)root.FindName("InspCloseBtn")).Click += (s, e) => this.Close();
 
+            _verdictBanner = (Border)root.FindName("VerdictBanner");
+            _verdictTitleText = (TextBlock)root.FindName("VerdictTitleText");
+            _verdictReasonText = (TextBlock)root.FindName("VerdictReasonText");
+            Button markSafeBtn = (Button)root.FindName("MarkSafeBtn");
+            Button markSuspBtn = (Button)root.FindName("MarkSuspiciousBtn");
+            Button markThreatBtn = (Button)root.FindName("MarkThreatBtn");
+
             Border badgePill = (Border)root.FindName("InspBadgePill");
             TextBlock badgeText = (TextBlock)root.FindName("InspBadgeText");
             TextBlock timeText = (TextBlock)root.FindName("InspTimeText");
@@ -188,6 +218,42 @@ namespace AngelSystemLoggerPro
             Button muteBtn = (Button)root.FindName("InspMuteBtn");
             Button killBtn = (Button)root.FindName("InspKillBtn");
 
+            RefreshVerdictBanner();
+
+            bool hasProc = !string.IsNullOrEmpty(_item.ProcessName);
+            markSafeBtn.IsEnabled = hasProc;
+            markSuspBtn.IsEnabled = hasProc;
+            markThreatBtn.IsEnabled = hasProc;
+            if (!hasProc)
+            {
+                markSafeBtn.Opacity = markSuspBtn.Opacity = markThreatBtn.Opacity = 0.42;
+            }
+
+            markSafeBtn.Click += (s, e) =>
+            {
+                if (_onSetVerdict != null && hasProc)
+                {
+                    _onSetVerdict(_item.ProcessName, "SAFE");
+                    RefreshVerdictBanner();
+                }
+            };
+            markSuspBtn.Click += (s, e) =>
+            {
+                if (_onSetVerdict != null && hasProc)
+                {
+                    _onSetVerdict(_item.ProcessName, "SUSPICIOUS");
+                    RefreshVerdictBanner();
+                }
+            };
+            markThreatBtn.Click += (s, e) =>
+            {
+                if (_onSetVerdict != null && hasProc)
+                {
+                    _onSetVerdict(_item.ProcessName, "THREAT");
+                    RefreshVerdictBanner();
+                }
+            };
+
             badgePill.Background = _item.BadgeBackground ?? ProcessActionHelper.MakeFrozenBrush("#2A2A32");
             badgeText.Text = _item.Badge ?? "EVENT";
             badgeText.Foreground = _item.BadgeForeground ?? ProcessActionHelper.MakeFrozenBrush("#F4F4F5");
@@ -204,8 +270,7 @@ namespace AngelSystemLoggerPro
             cmdBox.Text = string.IsNullOrEmpty(_item.CommandLine) ? (_item.Details ?? "—") : _item.CommandLine;
 
             bool hasPath = !string.IsNullOrEmpty(_item.ProcessPath);
-            bool canMute = !string.IsNullOrEmpty(_item.ProcessName) &&
-                           !_item.ProcessName.StartsWith("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase);
+            bool canMute = hasProc && !_item.ProcessName.StartsWith("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase);
             bool canKill = _item.Pid > 4 && canMute && _item.Badge != "BG EXIT" && _item.Badge != "APP CLOSED";
 
             openLocBtn.IsEnabled = hasPath;
@@ -223,7 +288,7 @@ namespace AngelSystemLoggerPro
             };
             muteBtn.Click += (s, e) =>
             {
-                if (_onMuteProcess != null && !string.IsNullOrEmpty(_item.ProcessName))
+                if (_onMuteProcess != null && hasProc)
                 {
                     _onMuteProcess(_item.ProcessName);
                     muteBtn.Content = "Muted ✓";
@@ -238,10 +303,39 @@ namespace AngelSystemLoggerPro
             };
         }
 
+        private void RefreshVerdictBanner()
+        {
+            string v = _item.Verdict ?? "SAFE";
+            _verdictTitleText.Text = "SECURITY ASSESSMENT: " + _item.VerdictBadgeText;
+            _verdictReasonText.Text = string.IsNullOrEmpty(_item.VerdictReason)
+                ? "No suspicious indicators detected."
+                : _item.VerdictReason;
+
+            if (v == "THREAT")
+            {
+                _verdictBanner.Background = ProcessActionHelper.MakeFrozenBrush("#3A171C");
+                _verdictBanner.BorderBrush = ProcessActionHelper.MakeFrozenBrush("#EF4444");
+                _verdictTitleText.Foreground = ProcessActionHelper.MakeFrozenBrush("#F87171");
+            }
+            else if (v == "SUSPICIOUS")
+            {
+                _verdictBanner.Background = ProcessActionHelper.MakeFrozenBrush("#332512");
+                _verdictBanner.BorderBrush = ProcessActionHelper.MakeFrozenBrush("#F59E0B");
+                _verdictTitleText.Foreground = ProcessActionHelper.MakeFrozenBrush("#FBBF24");
+            }
+            else
+            {
+                _verdictBanner.Background = ProcessActionHelper.MakeFrozenBrush("#162E28");
+                _verdictBanner.BorderBrush = ProcessActionHelper.MakeFrozenBrush("#10B981");
+                _verdictTitleText.Foreground = ProcessActionHelper.MakeFrozenBrush("#34D399");
+            }
+        }
+
         private void CopyReportToClipboard()
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Angel Core Logger - Event Report");
+            sb.AppendLine("Verdict: " + _item.VerdictBadgeText + " (" + _item.VerdictReason + ")");
             sb.AppendLine("Time: " + _item.FullTime);
             sb.AppendLine("Badge: " + _item.Badge);
             sb.AppendLine("Title: " + _item.Title);
