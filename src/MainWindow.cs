@@ -85,8 +85,14 @@ namespace AngelSystemLoggerPro
         private Border _privBadge;
         private TextBlock _privBadgeText;
 
-        private Button _navActivityBtn, _navSecurityBtn, _navHiddenBtn, _navNetworkBtn, _navStartupBtn;
+        private Button _navActivityBtn, _navSecurityBtn;
         private Grid _viewActivity, _viewSecurity, _viewHidden, _viewNetwork, _viewStartup;
+
+        // Contextual sub-bar inside the 5 filter cards (replaces old top tabs)
+        private Border _categorySubBar;
+        private Button _catSubFeedBtn, _catSubHiddenProcsBtn, _catSubOutBtn, _catSubListenBtn;
+        private Button _catSubPrivacyBtn, _catSubStartupBtn, _catSubTasksBtn, _catSubDropsBtn;
+        private string _activeSubMode = "FEED";
 
         private Border _statAllCard, _statHiddenCard, _statNetCard, _statAppCard, _statPrivCard;
         private TextBlock _statAllText, _statHiddenText, _statNetText, _statAppText, _statPrivText;
@@ -556,7 +562,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.3.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.4.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -573,8 +579,8 @@ namespace AngelSystemLoggerPro
             </Grid>
         </Border>
 
-        <!-- 2. TOP NAVIGATION TABS, SEARCH & ACTION BUTTONS -->
-        <Border Grid.Row='1' Background='#1F1F24' BorderBrush='#2A2A32' BorderThickness='0,0,0,1' Padding='12,0'>
+        <!-- 2. TOP NAVIGATION TABS (LIVE FEED & SECURITY ALERTS + RESERVED SPACE), SEARCH & ACTION BUTTONS -->
+        <Border Grid.Row='1' Background='#1F1F24' BorderBrush='#2A2A32' BorderThickness='0,0,0,1' Padding='14,0'>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width='Auto'/>
@@ -582,13 +588,10 @@ namespace AngelSystemLoggerPro
                     <ColumnDefinition Width='Auto'/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 5 Main Navigation Tabs -->
+                <!-- 2 Primary Navigation Tabs (clean open space reserved beside them for future sections) -->
                 <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
-                    <Button x:Name='NavActivityBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Background='#2E2E37' Foreground='#F4F4F5' Content='Live Feed (0)'/>
-                    <Button x:Name='NavSecurityBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Security Alerts (0)'/>
-                    <Button x:Name='NavHiddenBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Hidden BG (0)'/>
-                    <Button x:Name='NavNetworkBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Net &amp; Privacy (0)'/>
-                    <Button x:Name='NavStartupBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Startup &amp; Tasks (0)'/>
+                    <Button x:Name='NavActivityBtn' Style='{StaticResource NavTabBtn}' Padding='11,5.5' Background='#2E2E37' Foreground='#F4F4F5' Content='Live Feed (0)'/>
+                    <Button x:Name='NavSecurityBtn' Style='{StaticResource NavTabBtn}' Padding='11,5.5' Content='Security Alerts (0)'/>
                 </StackPanel>
 
                 <!-- Search Input with Placeholder -->
@@ -681,8 +684,28 @@ namespace AngelSystemLoggerPro
             </Grid>
         </Border>
 
-        <!-- 4. MAIN WORKSPACE (4 VIEWS) -->
+        <!-- 4. MAIN WORKSPACE (CONSOLIDATED UNDER THE 5 FILTER CARDS + SECURITY ALERTS) -->
         <Grid Grid.Row='3' Background='#18181B'>
+            <Grid.RowDefinitions>
+                <RowDefinition Height='Auto'/>
+                <RowDefinition Height='*'/>
+            </Grid.RowDefinitions>
+
+            <!-- Contextual Sub-View Bar for HIDDEN BG, NETWORK & DNS, and PRIVACY & SYS cards -->
+            <Border x:Name='CategorySubBar' Grid.Row='0' Visibility='Collapsed' Background='#1D1D23' BorderBrush='#2A2A33' BorderThickness='0,0,0,1' Padding='14,6'>
+                <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                    <Button x:Name='CatSubFeedBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Content='Live Events'/>
+                    <Button x:Name='CatSubHiddenProcsBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Active Hidden Processes (0)'/>
+                    <Button x:Name='CatSubOutBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Outbound Connections (0)'/>
+                    <Button x:Name='CatSubListenBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Listening Ports (0)'/>
+                    <Button x:Name='CatSubPrivacyBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Mic / Cam / Loc (0)'/>
+                    <Button x:Name='CatSubStartupBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Startup Apps (0)'/>
+                    <Button x:Name='CatSubTasksBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Running Tasks (0)'/>
+                    <Button x:Name='CatSubDropsBtn' Style='{StaticResource NavTabBtn}' Padding='10,4' Visibility='Collapsed' Content='Temp / Drops (0)'/>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row='1'>
             <!-- VIEW 1: FULL-WIDTH LIVE ACTIVITY STREAM (CLICK ANY CARD TO OPEN POPUP EVENT INSPECTOR) -->
             <Grid x:Name='ViewActivity' Visibility='Visible'>
                 <Border x:Name='EmptyStatePanel' Visibility='Visible' HorizontalAlignment='Center' VerticalAlignment='Center' Padding='24'>
@@ -1182,6 +1205,7 @@ namespace AngelSystemLoggerPro
                     </ListBox.ItemTemplate>
                 </ListBox>
             </Grid>
+            </Grid>
         </Grid>
 
         <!-- 5. BOTTOM CONTROL & PRIVACY FOOTER -->
@@ -1251,12 +1275,9 @@ namespace AngelSystemLoggerPro
 
             ((Button)root.FindName("TrayBtn")).Click += (s, e) => HideToTrayWithHint();
 
-            // Navigation tabs & views
+            // Primary Navigation tabs & views
             _navActivityBtn = (Button)root.FindName("NavActivityBtn");
             _navSecurityBtn = (Button)root.FindName("NavSecurityBtn");
-            _navHiddenBtn = (Button)root.FindName("NavHiddenBtn");
-            _navNetworkBtn = (Button)root.FindName("NavNetworkBtn");
-            _navStartupBtn = (Button)root.FindName("NavStartupBtn");
 
             _viewActivity = (Grid)root.FindName("ViewActivity");
             _viewSecurity = (Grid)root.FindName("ViewSecurity");
@@ -1264,11 +1285,28 @@ namespace AngelSystemLoggerPro
             _viewNetwork = (Grid)root.FindName("ViewNetwork");
             _viewStartup = (Grid)root.FindName("ViewStartup");
 
-            _navActivityBtn.Click += (s, e) => SwitchMainTab("ACTIVITY");
+            _navActivityBtn.Click += (s, e) => { SwitchMainTab("ACTIVITY"); UpdateCategorySubBarVisibility(); };
             _navSecurityBtn.Click += (s, e) => SwitchMainTab("SECURITY");
-            _navHiddenBtn.Click += (s, e) => SwitchMainTab("HIDDEN");
-            _navNetworkBtn.Click += (s, e) => SwitchMainTab("NETWORK");
-            _navStartupBtn.Click += (s, e) => SwitchMainTab("STARTUP");
+
+            // Contextual sub-bar buttons under the 5 filter cards
+            _categorySubBar = (Border)root.FindName("CategorySubBar");
+            _catSubFeedBtn = (Button)root.FindName("CatSubFeedBtn");
+            _catSubHiddenProcsBtn = (Button)root.FindName("CatSubHiddenProcsBtn");
+            _catSubOutBtn = (Button)root.FindName("CatSubOutBtn");
+            _catSubListenBtn = (Button)root.FindName("CatSubListenBtn");
+            _catSubPrivacyBtn = (Button)root.FindName("CatSubPrivacyBtn");
+            _catSubStartupBtn = (Button)root.FindName("CatSubStartupBtn");
+            _catSubTasksBtn = (Button)root.FindName("CatSubTasksBtn");
+            _catSubDropsBtn = (Button)root.FindName("CatSubDropsBtn");
+
+            _catSubFeedBtn.Click += (s, e) => SwitchCategorySubMode("FEED");
+            _catSubHiddenProcsBtn.Click += (s, e) => SwitchCategorySubMode("HIDDEN_PROCS");
+            _catSubOutBtn.Click += (s, e) => SwitchCategorySubMode("NET_OUT");
+            _catSubListenBtn.Click += (s, e) => SwitchCategorySubMode("NET_LISTEN");
+            _catSubPrivacyBtn.Click += (s, e) => SwitchCategorySubMode("PRIVACY");
+            _catSubStartupBtn.Click += (s, e) => SwitchCategorySubMode("STARTUP");
+            _catSubTasksBtn.Click += (s, e) => SwitchCategorySubMode("TASKS");
+            _catSubDropsBtn.Click += (s, e) => SwitchCategorySubMode("DROPS");
 
             // Security Alerts view bindings
             _securitySummaryText = (TextBlock)root.FindName("SecuritySummaryText");
@@ -1527,11 +1565,91 @@ namespace AngelSystemLoggerPro
             _viewNetwork.Visibility = (tab == "NETWORK") ? Visibility.Visible : Visibility.Collapsed;
             _viewStartup.Visibility = (tab == "STARTUP") ? Visibility.Visible : Visibility.Collapsed;
 
-            StyleTabButton(_navActivityBtn, tab == "ACTIVITY");
-            StyleTabButton(_navSecurityBtn, tab == "SECURITY");
-            StyleTabButton(_navHiddenBtn, tab == "HIDDEN");
-            StyleTabButton(_navNetworkBtn, tab == "NETWORK");
-            StyleTabButton(_navStartupBtn, tab == "STARTUP");
+            bool isSecurity = (tab == "SECURITY");
+            StyleTabButton(_navActivityBtn, !isSecurity);
+            StyleTabButton(_navSecurityBtn, isSecurity);
+
+            if (isSecurity && _categorySubBar != null)
+            {
+                _categorySubBar.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void UpdateCategorySubBarVisibility()
+        {
+            if (_categorySubBar == null) return;
+            if (_activeMainTab == "SECURITY" || _selectedCategory == "ALL" || _selectedCategory == "APP_WIN")
+            {
+                _categorySubBar.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            _categorySubBar.Visibility = Visibility.Visible;
+            _catSubHiddenProcsBtn.Visibility = (_selectedCategory == "HIDDEN") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubOutBtn.Visibility = (_selectedCategory == "NETWORK_DNS") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubListenBtn.Visibility = (_selectedCategory == "NETWORK_DNS") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubPrivacyBtn.Visibility = (_selectedCategory == "PRIV_SYS") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubStartupBtn.Visibility = (_selectedCategory == "PRIV_SYS") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubTasksBtn.Visibility = (_selectedCategory == "PRIV_SYS") ? Visibility.Visible : Visibility.Collapsed;
+            _catSubDropsBtn.Visibility = (_selectedCategory == "PRIV_SYS") ? Visibility.Visible : Visibility.Collapsed;
+
+            StyleCategorySubButtons();
+        }
+
+        private void SwitchCategorySubMode(string mode)
+        {
+            _activeSubMode = mode;
+            if (mode == "FEED")
+            {
+                SwitchMainTab("ACTIVITY");
+            }
+            else if (mode == "HIDDEN_PROCS")
+            {
+                SwitchMainTab("HIDDEN");
+            }
+            else if (mode == "NET_OUT")
+            {
+                SwitchMainTab("NETWORK");
+                SwitchNetSubTab("CONNS");
+            }
+            else if (mode == "NET_LISTEN")
+            {
+                SwitchMainTab("NETWORK");
+                SwitchNetSubTab("LISTEN");
+            }
+            else if (mode == "PRIVACY")
+            {
+                SwitchMainTab("NETWORK");
+                SwitchNetSubTab("PRIVACY");
+            }
+            else if (mode == "STARTUP")
+            {
+                SwitchMainTab("STARTUP");
+                SwitchStartSubTab("STARTUP");
+            }
+            else if (mode == "TASKS")
+            {
+                SwitchMainTab("STARTUP");
+                SwitchStartSubTab("TASKS");
+            }
+            else if (mode == "DROPS")
+            {
+                SwitchMainTab("STARTUP");
+                SwitchStartSubTab("DROPS");
+            }
+            UpdateCategorySubBarVisibility();
+        }
+
+        private void StyleCategorySubButtons()
+        {
+            StyleTabButton(_catSubFeedBtn, _activeSubMode == "FEED");
+            StyleTabButton(_catSubHiddenProcsBtn, _activeSubMode == "HIDDEN_PROCS");
+            StyleTabButton(_catSubOutBtn, _activeSubMode == "NET_OUT");
+            StyleTabButton(_catSubListenBtn, _activeSubMode == "NET_LISTEN");
+            StyleTabButton(_catSubPrivacyBtn, _activeSubMode == "PRIVACY");
+            StyleTabButton(_catSubStartupBtn, _activeSubMode == "STARTUP");
+            StyleTabButton(_catSubTasksBtn, _activeSubMode == "TASKS");
+            StyleTabButton(_catSubDropsBtn, _activeSubMode == "DROPS");
         }
 
         private void SwitchNetSubTab(string sub)
@@ -1567,6 +1685,7 @@ namespace AngelSystemLoggerPro
         private void SelectCategoryFilter(string cat)
         {
             _selectedCategory = cat;
+            _activeSubMode = "FEED";
             SwitchMainTab("ACTIVITY");
 
             SetCardHighlight(_statAllCard, cat == "ALL", "#D5A449", "#2E2E36");
@@ -1575,6 +1694,7 @@ namespace AngelSystemLoggerPro
             SetCardHighlight(_statAppCard, cat == "APP_WIN", "#60A5FA", "#23354D");
             SetCardHighlight(_statPrivCard, cat == "PRIV_SYS", "#F87171", "#3D262A");
 
+            UpdateCategorySubBarVisibility();
             if (_eventsView != null) _eventsView.Refresh();
         }
 
@@ -2414,7 +2534,8 @@ namespace AngelSystemLoggerPro
             }
             _hiddenSummaryText.Text = string.Format("{0} total windowless background processes running (showing top {1} prioritized by network/trust/RAM)",
                 _totalHiddenProcessCount, _hiddenProcesses.Count);
-            _navHiddenBtn.Content = string.Format("Hidden BG ({0})", _totalHiddenProcessCount);
+            if (_catSubHiddenProcsBtn != null)
+                _catSubHiddenProcsBtn.Content = string.Format("Active Hidden Processes ({0})", _totalHiddenProcessCount);
 
             // 2. Network Connections
             _connections.Clear();
@@ -2509,7 +2630,9 @@ namespace AngelSystemLoggerPro
                 });
             }
             _subPrivacyBtn.Content = string.Format("Mic / Cam / Loc ({0})", _privacyItems.Count);
-            _navNetworkBtn.Content = string.Format("Net & Privacy ({0})", _connections.Count);
+            if (_catSubOutBtn != null) _catSubOutBtn.Content = string.Format("Outbound Connections ({0})", _connections.Count);
+            if (_catSubListenBtn != null) _catSubListenBtn.Content = string.Format("Listening Ports ({0})", _listeningPorts.Count);
+            if (_catSubPrivacyBtn != null) _catSubPrivacyBtn.Content = string.Format("Mic / Cam / Loc ({0})", _privacyItems.Count);
             UpdateVitalsDisplay();
 
             // 5. Startup Items, Running Tasks, File Drops
@@ -2569,7 +2692,9 @@ namespace AngelSystemLoggerPro
                 });
             }
             _subDropsBtn.Content = string.Format("Temp / Drops ({0})", _fileDrops.Count);
-            _navStartupBtn.Content = string.Format("Startup & Tasks ({0})", _startupItems.Count + _runningTasks.Count);
+            if (_catSubStartupBtn != null) _catSubStartupBtn.Content = string.Format("Startup Apps ({0})", _startupItems.Count);
+            if (_catSubTasksBtn != null) _catSubTasksBtn.Content = string.Format("Running Tasks ({0})", _runningTasks.Count);
+            if (_catSubDropsBtn != null) _catSubDropsBtn.Content = string.Format("Temp / Drops ({0})", _fileDrops.Count);
         }
 
         private static void GetBadgeColors(string category, string severity, out Brush bg, out Brush fg, out Brush dot)

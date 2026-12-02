@@ -31,6 +31,14 @@ namespace AngelSystemLoggerPro
         public bool LogStartupChanges { get; set; }
         public bool LogBatteryStatus { get; set; }
         public bool LogNotifications { get; set; }
+        public bool LogUsbDevices { get; set; }
+        public bool LogAudioBluetooth { get; set; }
+        public bool LogWifiNetwork { get; set; }
+        public bool LogClipboardActivity { get; set; }
+        public bool LogUserFileActivity { get; set; }
+        public bool LogInstalledApps { get; set; }
+        public bool LogWindowsUpdates { get; set; }
+        public bool LogDisplaySession { get; set; }
 
         // Alternate / schedule & security alert settings
         public int BatteryIntervalMinutes { get; set; }
@@ -72,6 +80,14 @@ namespace AngelSystemLoggerPro
             LogStartupChanges = true;
             LogBatteryStatus = true;
             LogNotifications = true;
+            LogUsbDevices = true;
+            LogAudioBluetooth = true;
+            LogWifiNetwork = true;
+            LogClipboardActivity = true;
+            LogUserFileActivity = true;
+            LogInstalledApps = true;
+            LogWindowsUpdates = true;
+            LogDisplaySession = true;
 
             BatteryIntervalMinutes = 5;
             AutoPauseResumeEnabled = false;
@@ -133,6 +149,14 @@ namespace AngelSystemLoggerPro
                             if (!rawDict.ContainsKey("LogStartupChanges")) loaded.LogStartupChanges = true;
                             if (!rawDict.ContainsKey("LogBatteryStatus")) loaded.LogBatteryStatus = true;
                             if (!rawDict.ContainsKey("LogNotifications")) loaded.LogNotifications = true;
+                            if (!rawDict.ContainsKey("LogUsbDevices")) loaded.LogUsbDevices = true;
+                            if (!rawDict.ContainsKey("LogAudioBluetooth")) loaded.LogAudioBluetooth = true;
+                            if (!rawDict.ContainsKey("LogWifiNetwork")) loaded.LogWifiNetwork = true;
+                            if (!rawDict.ContainsKey("LogClipboardActivity")) loaded.LogClipboardActivity = true;
+                            if (!rawDict.ContainsKey("LogUserFileActivity")) loaded.LogUserFileActivity = true;
+                            if (!rawDict.ContainsKey("LogInstalledApps")) loaded.LogInstalledApps = true;
+                            if (!rawDict.ContainsKey("LogWindowsUpdates")) loaded.LogWindowsUpdates = true;
+                            if (!rawDict.ContainsKey("LogDisplaySession")) loaded.LogDisplaySession = true;
                             if (!rawDict.ContainsKey("BatteryIntervalMinutes") || loaded.BatteryIntervalMinutes < 1) loaded.BatteryIntervalMinutes = 5;
                             if (!rawDict.ContainsKey("AutoRunMinutes") || loaded.AutoRunMinutes < 1) loaded.AutoRunMinutes = 10;
                             if (!rawDict.ContainsKey("AutoPauseMinutes") || loaded.AutoPauseMinutes < 1) loaded.AutoPauseMinutes = 2;

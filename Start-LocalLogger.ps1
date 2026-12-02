@@ -53,6 +53,14 @@ $Settings = [ordered]@{
     LogBatteryStatus       = $true
     BatteryIntervalMinutes = 5
     LogNotifications       = $true
+    LogUsbDevices          = $true
+    LogAudioBluetooth      = $true
+    LogWifiNetwork         = $true
+    LogClipboardActivity   = $true
+    LogUserFileActivity    = $true
+    LogInstalledApps       = $true
+    LogWindowsUpdates      = $true
+    LogDisplaySession      = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -86,6 +94,14 @@ function Sync-ExternalSettings {
                         $Settings.BatteryIntervalMinutes = [int]$raw.BatteryIntervalMinutes
                     }
                     if ($null -ne $raw.LogNotifications)       { $Settings.LogNotifications      = [bool]$raw.LogNotifications }
+                    if ($null -ne $raw.LogUsbDevices)          { $Settings.LogUsbDevices         = [bool]$raw.LogUsbDevices }
+                    if ($null -ne $raw.LogAudioBluetooth)      { $Settings.LogAudioBluetooth     = [bool]$raw.LogAudioBluetooth }
+                    if ($null -ne $raw.LogWifiNetwork)         { $Settings.LogWifiNetwork        = [bool]$raw.LogWifiNetwork }
+                    if ($null -ne $raw.LogClipboardActivity)   { $Settings.LogClipboardActivity  = [bool]$raw.LogClipboardActivity }
+                    if ($null -ne $raw.LogUserFileActivity)    { $Settings.LogUserFileActivity   = [bool]$raw.LogUserFileActivity }
+                    if ($null -ne $raw.LogInstalledApps)       { $Settings.LogInstalledApps      = [bool]$raw.LogInstalledApps }
+                    if ($null -ne $raw.LogWindowsUpdates)      { $Settings.LogWindowsUpdates     = [bool]$raw.LogWindowsUpdates }
+                    if ($null -ne $raw.LogDisplaySession)      { $Settings.LogDisplaySession     = [bool]$raw.LogDisplaySession }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -1338,6 +1354,277 @@ while ($true) {
                         }
                     }
                 }
+            }
+        } catch { }
+    }
+
+    # --- J. USB & Removable Hardware Devices (every 5 cycles) ---
+    if ($Settings.LogUsbDevices -and ($LoopCounter % 5 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curUsb = @{}
+            foreach ($dev in (Get-CimInstance Win32_PnPEntity -Filter "PNPClass = 'USB' OR PNPClass = 'DiskDrive' OR PNPClass = 'WPD'" -ErrorAction SilentlyContinue)) {
+                if ($dev.DeviceID -and $dev.Name) {
+                    $curUsb[$dev.DeviceID] = $dev.Name
+                }
+            }
+            if ($null -eq $script:SeenUsbDevices) {
+                $script:SeenUsbDevices = $curUsb
+            } else {
+                foreach ($id in $curUsb.Keys) {
+                    if (-not $script:SeenUsbDevices.ContainsKey($id)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "USB CONNECTED" `
+                            -Title "Hardware / USB device connected: $($curUsb[$id])" `
+                            -Subtitle "Windows Plug-and-Play detected a newly attached USB or storage device" `
+                            -Details "DeviceID: $id" `
+                            -Severity "Info" -Publisher "Windows Plug and Play" -IsSigned $true
+                    }
+                }
+                foreach ($oldId in $script:SeenUsbDevices.Keys) {
+                    if (-not $curUsb.ContainsKey($oldId)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "USB REMOVED" `
+                            -Title "Hardware / USB device disconnected: $($script:SeenUsbDevices[$oldId])" `
+                            -Subtitle "USB or storage device was removed from the computer" `
+                            -Details "DeviceID: $oldId" `
+                            -Severity "Info" -Publisher "Windows Plug and Play" -IsSigned $true
+                    }
+                }
+                $script:SeenUsbDevices = $curUsb
+            }
+        } catch { }
+    }
+
+    # --- K. Audio & Bluetooth Device Changes (every 6 cycles) ---
+    if ($Settings.LogAudioBluetooth -and ($LoopCounter % 6 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curAv = @{}
+            foreach ($dev in (Get-CimInstance Win32_PnPEntity -Filter "PNPClass = 'AudioEndpoint' OR PNPClass = 'Bluetooth' OR PNPClass = 'MEDIA'" -ErrorAction SilentlyContinue)) {
+                if ($dev.DeviceID -and $dev.Name) {
+                    $curAv[$dev.DeviceID] = "$($dev.PNPClass): $($dev.Name)"
+                }
+            }
+            if ($null -eq $script:SeenAvDevices) {
+                $script:SeenAvDevices = $curAv
+            } else {
+                foreach ($id in $curAv.Keys) {
+                    if (-not $script:SeenAvDevices.ContainsKey($id)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "AUDIO / BT" `
+                            -Title "Audio/Bluetooth device added: $($curAv[$id])" `
+                            -Subtitle "Windows detected a new audio endpoint or Bluetooth device" `
+                            -Details "DeviceID: $id" `
+                            -Severity "Info" -Publisher "Windows Audio/Bluetooth" -IsSigned $true
+                    }
+                }
+                foreach ($oldId in $script:SeenAvDevices.Keys) {
+                    if (-not $curAv.ContainsKey($oldId)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "AUDIO / BT" `
+                            -Title "Audio/Bluetooth device removed: $($script:SeenAvDevices[$oldId])" `
+                            -Subtitle "Audio endpoint or Bluetooth device disconnected" `
+                            -Details "DeviceID: $oldId" `
+                            -Severity "Info" -Publisher "Windows Audio/Bluetooth" -IsSigned $true
+                    }
+                }
+                $script:SeenAvDevices = $curAv
+            }
+        } catch { }
+    }
+
+    # --- L. Wi-Fi / Ethernet Network Adapter & SSID Changes (every 5 cycles) ---
+    if ($Settings.LogWifiNetwork -and ($LoopCounter % 5 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curAdapters = @{}
+            foreach ($nic in (Get-CimInstance Win32_NetworkAdapter -Filter "PhysicalAdapter = True" -ErrorAction SilentlyContinue)) {
+                if ($nic.Name) {
+                    $curAdapters[$nic.Name] = [string]$nic.NetConnectionStatus
+                }
+            }
+            if ($null -eq $script:SeenAdapters) {
+                $script:SeenAdapters = $curAdapters
+            } else {
+                foreach ($n in $curAdapters.Keys) {
+                    if ($script:SeenAdapters.ContainsKey($n) -and $script:SeenAdapters[$n] -ne $curAdapters[$n]) {
+                        $st = if ($curAdapters[$n] -eq "2") { "Connected" } elseif ($curAdapters[$n] -eq "7") { "Disconnected" } else { "State $($curAdapters[$n])" }
+                        Emit-ActivityEvent -Category "NETWORK" -Badge "NET ADAPTER" `
+                            -Title "Network adapter '$n' changed to $st" `
+                            -Subtitle "Wi-Fi, Ethernet, or VPN interface link status changed" `
+                            -Details "Adapter: $n | Status Code: $($curAdapters[$n])" `
+                            -Severity "Info" -Publisher "Windows Networking" -IsSigned $true
+                    }
+                }
+                $script:SeenAdapters = $curAdapters
+            }
+        } catch { }
+    }
+
+    # --- M. Clipboard Activity Metadata (Privacy-Safe: logs copy event & type only, never content) ---
+    if ($Settings.LogClipboardActivity -and ($LoopCounter % 2 -eq 0)) {
+        try {
+            if (-not $script:ClipApiLoaded) {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class AngelClipProbe {
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] public static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] public static extern bool IsClipboardFormatAvailable(uint format);
+}
+"@ -ErrorAction SilentlyContinue
+                $script:ClipApiLoaded = $true
+            }
+            $seq = [AngelClipProbe]::GetClipboardSequenceNumber()
+            if ($null -eq $script:LastClipSeq) {
+                $script:LastClipSeq = $seq
+            } elseif ($seq -ne $script:LastClipSeq -and $seq -gt 0) {
+                $script:LastClipSeq = $seq
+                $ownerHwnd = [AngelClipProbe]::GetClipboardOwner()
+                $ownerPid = [uint32]0
+                if ($ownerHwnd -ne [IntPtr]::Zero) {
+                    [void][AngelClipProbe]::GetWindowThreadProcessId($ownerHwnd, [ref]$ownerPid)
+                }
+                $ownerName = "Windows App"
+                if ($ownerPid -gt 0 -and $CurrentProcs.ContainsKey([int]$ownerPid)) {
+                    $ownerName = "$($CurrentProcs[[int]$ownerPid].Name).exe"
+                }
+                $clipKind = if ([AngelClipProbe]::IsClipboardFormatAvailable(15)) { "Files" }
+                            elseif ([AngelClipProbe]::IsClipboardFormatAvailable(2)) { "Image" }
+                            elseif ([AngelClipProbe]::IsClipboardFormatAvailable(13)) { "Text" }
+                            else { "Data" }
+                Emit-ActivityEvent -Category "PRIVACY" -Badge "CLIPBOARD" `
+                    -Title "$ownerName copied $clipKind to the Windows Clipboard" `
+                    -Subtitle "Privacy-safe clipboard metadata logged (actual copied content is never read or stored)" `
+                    -Details "Format: $clipKind | Seq: $seq | Owner PID: $ownerPid" `
+                    -Severity "Info" -ProcessId ([int]$ownerPid) -ProcessName $ownerName `
+                    -Publisher "Windows Clipboard" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- N. Desktop & Documents User File Activity (every 5 cycles) ---
+    if ($Settings.LogUserFileActivity -and ($LoopCounter % 5 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $userDirs = @(
+                [Environment]::GetFolderPath('Desktop'),
+                [Environment]::GetFolderPath('MyDocuments')
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            if ($null -eq $script:SeenUserFiles) {
+                $script:SeenUserFiles = @{}
+                foreach ($ud in $userDirs) {
+                    foreach ($f in (Get-ChildItem -Path $ud -File -ErrorAction SilentlyContinue)) {
+                        $script:SeenUserFiles[$f.FullName] = $f.LastWriteTimeUtc
+                    }
+                }
+            } else {
+                foreach ($ud in $userDirs) {
+                    $folderLeaf = Split-Path $ud -Leaf
+                    foreach ($f in (Get-ChildItem -Path $ud -File -ErrorAction SilentlyContinue)) {
+                        if ($f.Name -eq "desktop.ini") { continue }
+                        if (-not $script:SeenUserFiles.ContainsKey($f.FullName)) {
+                            $script:SeenUserFiles[$f.FullName] = $f.LastWriteTimeUtc
+                            $kb = [math]::Round($f.Length / 1KB, 1)
+                            Emit-ActivityEvent -Category "SYSTEM" -Badge "FILE CREATED" `
+                                -Title "New file created in ${folderLeaf}: $($f.Name)" `
+                                -Subtitle "User or application saved a new file ($kb KB)" `
+                                -Details "Path: $($f.FullName) | Size: $kb KB" `
+                                -Severity "Info" -ProcessPath $f.FullName -Publisher "Windows File System" -IsSigned $true
+                        } elseif ($script:SeenUserFiles[$f.FullName] -ne $f.LastWriteTimeUtc) {
+                            $script:SeenUserFiles[$f.FullName] = $f.LastWriteTimeUtc
+                            $kb = [math]::Round($f.Length / 1KB, 1)
+                            Emit-ActivityEvent -Category "SYSTEM" -Badge "FILE SAVED" `
+                                -Title "File modified in ${folderLeaf}: $($f.Name)" `
+                                -Subtitle "Existing document or file was updated ($kb KB)" `
+                                -Details "Path: $($f.FullName) | Size: $kb KB" `
+                                -Severity "Info" -ProcessPath $f.FullName -Publisher "Windows File System" -IsSigned $true
+                        }
+                    }
+                }
+            }
+        } catch { }
+    }
+
+    # --- O. Software Installs & Uninstalls (every 12 cycles) ---
+    if ($Settings.LogInstalledApps -and ($LoopCounter % 12 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curApps = @{}
+            $uninstKeys = @(
+                "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+                "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+                "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+            )
+            foreach ($uk in $uninstKeys) {
+                foreach ($item in (Get-ItemProperty $uk -ErrorAction SilentlyContinue)) {
+                    if ($item.DisplayName) {
+                        $curApps[$item.DisplayName] = if ($item.DisplayVersion) { [string]$item.DisplayVersion } else { "" }
+                    }
+                }
+            }
+            if ($null -eq $script:SeenInstalledApps) {
+                $script:SeenInstalledApps = $curApps
+            } else {
+                foreach ($app in $curApps.Keys) {
+                    if (-not $script:SeenInstalledApps.ContainsKey($app)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "APP INSTALLED" `
+                            -Title "New software installed: $app $($curApps[$app])" `
+                            -Subtitle "A new application registered itself in Windows Installed Apps" `
+                            -Details "Name: $app | Version: $($curApps[$app])" `
+                            -Severity "Success" -Publisher "Windows Installer" -IsSigned $true
+                    }
+                }
+                foreach ($oldApp in $script:SeenInstalledApps.Keys) {
+                    if (-not $curApps.ContainsKey($oldApp)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "APP REMOVED" `
+                            -Title "Software uninstalled: $oldApp" `
+                            -Subtitle "Application was removed from Windows Installed Apps" `
+                            -Details "Name: $oldApp" `
+                            -Severity "Info" -Publisher "Windows Installer" -IsSigned $true
+                    }
+                }
+                $script:SeenInstalledApps = $curApps
+            }
+        } catch { }
+    }
+
+    # --- P. Windows Event Log Alerts (Crashes, System Errors, Windows Updates every 10 cycles) ---
+    if ($Settings.LogWindowsUpdates -and ($LoopCounter % 10 -eq 0 -or $ForceSnapshot)) {
+        try {
+            if ($null -eq $script:LastWinEventTime) {
+                $script:LastWinEventTime = (Get-Date).AddSeconds(-2)
+            } else {
+                $since = $script:LastWinEventTime
+                $script:LastWinEventTime = Get-Date
+                $evts = Get-WinEvent -FilterHashtable @{ LogName = @('Application','System'); Level = @(1,2,3); StartTime = $since } -MaxEvents 6 -ErrorAction SilentlyContinue
+                foreach ($we in $evts) {
+                    $msg = if ($we.Message) { ($we.Message -replace '\s+',' ').Trim() } else { "Windows Event ID $($we.Id)" }
+                    if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 157) + "..." }
+                    $sevLabel = if ($we.Level -le 2) { "Warning" } else { "Info" }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "WIN EVENT" `
+                        -Title "$($we.ProviderName) (Event $($we.Id))" `
+                        -Subtitle $msg `
+                        -Details "Log: $($we.LogName) | Level: $($we.LevelDisplayName)" `
+                        -Severity $sevLabel -Publisher $we.ProviderName -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- Q. Display / Monitor & Resolution Changes (every 6 cycles) ---
+    if ($Settings.LogDisplaySession -and ($LoopCounter % 6 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curDisplays = @()
+            foreach ($vc in (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) {
+                if ($vc.CurrentHorizontalResolution -and $vc.CurrentVerticalResolution) {
+                    $curDisplays += "$($vc.Name): $($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)"
+                }
+            }
+            $dispSig = ($curDisplays | Sort-Object) -join " | "
+            if ($null -eq $script:LastDisplaySig) {
+                $script:LastDisplaySig = $dispSig
+            } elseif ($dispSig -and $dispSig -ne $script:LastDisplaySig) {
+                $script:LastDisplaySig = $dispSig
+                Emit-ActivityEvent -Category "SYSTEM" -Badge "DISPLAY" `
+                    -Title "Display / monitor configuration changed" `
+                    -Subtitle $dispSig `
+                    -Details "Active Displays: $dispSig" `
+                    -Severity "Info" -Publisher "Windows Display Manager" -IsSigned $true
             }
         } catch { }
     }

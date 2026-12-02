@@ -29,6 +29,8 @@ namespace AngelSystemLoggerPro
         private CheckBox _chkLogHidden, _chkLogApps, _chkLogNetwork, _chkLogListening, _chkLogDns;
         private CheckBox _chkLogPrivacy, _chkLogTasks, _chkLogServices, _chkLogFileDrops, _chkLogStartup;
         private CheckBox _chkLogBattery, _chkLogNotifications;
+        private CheckBox _chkLogUsb, _chkLogAudioBt, _chkLogWifi, _chkLogClipboard;
+        private CheckBox _chkLogUserFiles, _chkLogInstalledApps, _chkLogWinUpdates, _chkLogDisplay;
         private CheckBox[] _allModuleChecks;
 
         // Alternate battery & auto-pause/resume schedule + security notifications
@@ -219,29 +221,39 @@ namespace AngelSystemLoggerPro
                                 </Border>
                             </ControlTemplate>
                         </ToggleButton.Template>
-                        <TextBlock x:Name='ModulesSummaryText' Text='12 of 12 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
+                        <TextBlock x:Name='ModulesSummaryText' Text='20 of 20 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
                     </ToggleButton>
 
-                    <!-- Expandable Multi-Select Checklist Panel -->
+                    <!-- Expandable Multi-Select Checklist Panel (20 Windows Modules) -->
                     <Border x:Name='ModulesDropdownPanel' Background='#1F1F26' BorderBrush='#343440' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                         <StackPanel>
-                            <TextBlock Text='PROCESSES &amp; WINDOWS' Foreground='#D5A449' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogHidden' Content='Hidden Background Processes &amp; Silent Scripts (svchost, PowerShell, cmd, helpers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogApps' Content='Visible Desktop Apps &amp; Active Window / Browser Tab Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,10'/>
+                            <TextBlock Text='PROCESSES, APPS &amp; WINDOWS' Foreground='#D5A449' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogHidden' Content='Hidden Background Processes &amp; Silent Scripts (svchost, PowerShell, cmd, helpers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogApps' Content='Visible Desktop Apps &amp; Active Window / Browser Tab Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogInstalledApps' Content='Software Installs &amp; Uninstalls (Windows Installed Apps Registry)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='NETWORK &amp; DNS TELEMETRY' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogNetwork' Content='Outbound External Network Connections (TCP sockets &amp; remote endpoints)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogListening' Content='Newly Opened Local Listening Ports' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogDns' Content='DNS Lookups &amp; Background Telemetry Domains' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,10'/>
+                            <TextBlock Text='NETWORK, WI-FI &amp; DNS TELEMETRY' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogNetwork' Content='Outbound External Network Connections (TCP sockets &amp; remote endpoints)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogListening' Content='Newly Opened Local Listening Ports' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogDns' Content='DNS Lookups &amp; Background Telemetry Domains' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogWifi' Content='Wi-Fi, Ethernet &amp; VPN Network Adapter Link Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='HARDWARE PRIVACY, POWER, NOTIFICATIONS &amp; OS INTERNALS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogPrivacy' Content='Microphone, Webcam &amp; Location Hardware Access (Windows ConsentStore)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogBattery' Content='Battery Percentage, Charging &amp; Power Adapter State Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogNotifications' Content='Windows Notification Popups &amp; Source App Detection' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogTasks' Content='Windows Scheduled Tasks (Silent background task triggers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogServices' Content='Windows Service Start / Stop State Transitions' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogFileDrops' Content='Executable &amp; Script File Drops in Temp / Downloads (.exe, .dll, .ps1, .msi)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogStartup' Content='Windows Startup / Registry Persistence Additions (HKCU Run / RunOnce)' Foreground='#E4E4E7' FontSize='12.2'/>
+                            <TextBlock Text='HARDWARE, POWER, DISPLAY &amp; PERIPHERALS' Foreground='#60A5FA' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogBattery' Content='Battery Percentage, Charging &amp; Power Adapter State Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogUsb' Content='USB, Storage &amp; Plug-and-Play Hardware Connected / Disconnected' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogAudioBt' Content='Audio Output/Input &amp; Bluetooth Device Connections' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogDisplay' Content='Display / Monitor Attachments &amp; Resolution Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+
+                            <TextBlock Text='PRIVACY, FILES, NOTIFICATIONS &amp; WINDOWS OS INTERNALS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogPrivacy' Content='Microphone, Webcam &amp; Location Hardware Access (Windows ConsentStore)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogClipboard' Content='Clipboard Copy Activity (Privacy-Safe Metadata: App &amp; Type Only)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogNotifications' Content='Windows Notification Popups &amp; Source App Detection' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogUserFiles' Content='Desktop &amp; Documents File Creations &amp; Modifications' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogFileDrops' Content='Executable &amp; Script File Drops in Temp / Downloads (.exe, .dll, .ps1, .msi)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogStartup' Content='Windows Startup / Registry Persistence Additions (HKCU Run / RunOnce)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogTasks' Content='Windows Scheduled Tasks (Silent background task triggers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogServices' Content='Windows Service Start / Stop State Transitions' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogWinUpdates' Content='Windows Event Log Alerts (App Crashes, System Errors &amp; Warnings)' Foreground='#E4E4E7' FontSize='12.2'/>
                         </StackPanel>
                     </Border>
 
@@ -497,22 +509,54 @@ namespace AngelSystemLoggerPro
             _chkLogServices = (CheckBox)root.FindName("ChkLogServices");
             _chkLogFileDrops = (CheckBox)root.FindName("ChkLogFileDrops");
             _chkLogStartup = (CheckBox)root.FindName("ChkLogStartup");
+            _chkLogUsb = (CheckBox)root.FindName("ChkLogUsb");
+            _chkLogAudioBt = (CheckBox)root.FindName("ChkLogAudioBt");
+            _chkLogWifi = (CheckBox)root.FindName("ChkLogWifi");
+            _chkLogClipboard = (CheckBox)root.FindName("ChkLogClipboard");
+            _chkLogUserFiles = (CheckBox)root.FindName("ChkLogUserFiles");
+            _chkLogInstalledApps = (CheckBox)root.FindName("ChkLogInstalledApps");
+            _chkLogWinUpdates = (CheckBox)root.FindName("ChkLogWinUpdates");
+            _chkLogDisplay = (CheckBox)root.FindName("ChkLogDisplay");
 
             _allModuleChecks = new[]
             {
-                _chkLogHidden, _chkLogApps, _chkLogNetwork, _chkLogListening, _chkLogDns,
-                _chkLogPrivacy, _chkLogBattery, _chkLogNotifications, _chkLogTasks,
-                _chkLogServices, _chkLogFileDrops, _chkLogStartup
+                _chkLogHidden, _chkLogApps, _chkLogInstalledApps,
+                _chkLogNetwork, _chkLogListening, _chkLogDns, _chkLogWifi,
+                _chkLogBattery, _chkLogUsb, _chkLogAudioBt, _chkLogDisplay,
+                _chkLogPrivacy, _chkLogClipboard, _chkLogNotifications, _chkLogUserFiles,
+                _chkLogFileDrops, _chkLogStartup, _chkLogTasks, _chkLogServices, _chkLogWinUpdates
             };
             foreach (CheckBox cb in _allModuleChecks)
             {
                 cb.Click += (s, e) => UpdateModulesSummaryText();
             }
 
-            ((Button)root.FindName("ActivateEverythingBtn")).Click += (s, e) => SetModulePreset(true, true, true, true, true, true, true, true, true, true, true, true);
-            ((Button)root.FindName("PresetPrivacyBtn")).Click += (s, e) => SetModulePreset(false, false, true, true, true, true, false, true, false, false, true, true);
-            ((Button)root.FindName("PresetMinimalBtn")).Click += (s, e) => SetModulePreset(false, true, false, false, false, true, true, false, false, false, true, true);
-            ((Button)root.FindName("SelectNoneBtn")).Click += (s, e) => SetModulePreset(false, false, false, false, false, false, false, false, false, false, false, false);
+            ((Button)root.FindName("ActivateEverythingBtn")).Click += (s, e) => SetAllModules(true);
+            ((Button)root.FindName("SelectNoneBtn")).Click += (s, e) => SetAllModules(false);
+            ((Button)root.FindName("PresetPrivacyBtn")).Click += (s, e) =>
+            {
+                SetAllModules(false);
+                _chkLogNetwork.IsChecked = true;
+                _chkLogListening.IsChecked = true;
+                _chkLogDns.IsChecked = true;
+                _chkLogWifi.IsChecked = true;
+                _chkLogPrivacy.IsChecked = true;
+                _chkLogClipboard.IsChecked = true;
+                _chkLogNotifications.IsChecked = true;
+                _chkLogFileDrops.IsChecked = true;
+                _chkLogStartup.IsChecked = true;
+                UpdateModulesSummaryText();
+            };
+            ((Button)root.FindName("PresetMinimalBtn")).Click += (s, e) =>
+            {
+                SetAllModules(false);
+                _chkLogApps.IsChecked = true;
+                _chkLogPrivacy.IsChecked = true;
+                _chkLogBattery.IsChecked = true;
+                _chkLogFileDrops.IsChecked = true;
+                _chkLogStartup.IsChecked = true;
+                UpdateModulesSummaryText();
+            };
 
             _batteryIntervalCombo = (ComboBox)root.FindName("BatteryIntervalCombo");
             _enableSecurityNotifCheck = (CheckBox)root.FindName("EnableSecurityNotifCheck");
@@ -639,21 +683,12 @@ namespace AngelSystemLoggerPro
             btn.Foreground = active ? ProcessActionHelper.MakeFrozenBrush("#F4F4F5") : ProcessActionHelper.MakeFrozenBrush("#A1A1AA");
         }
 
-        private void SetModulePreset(bool hidden, bool apps, bool net, bool listen, bool dns,
-            bool privacy, bool battery, bool notif, bool tasks, bool services, bool fileDrops, bool startup)
+        private void SetAllModules(bool enabled)
         {
-            _chkLogHidden.IsChecked = hidden;
-            _chkLogApps.IsChecked = apps;
-            _chkLogNetwork.IsChecked = net;
-            _chkLogListening.IsChecked = listen;
-            _chkLogDns.IsChecked = dns;
-            _chkLogPrivacy.IsChecked = privacy;
-            _chkLogBattery.IsChecked = battery;
-            _chkLogNotifications.IsChecked = notif;
-            _chkLogTasks.IsChecked = tasks;
-            _chkLogServices.IsChecked = services;
-            _chkLogFileDrops.IsChecked = fileDrops;
-            _chkLogStartup.IsChecked = startup;
+            foreach (CheckBox cb in _allModuleChecks)
+            {
+                cb.IsChecked = enabled;
+            }
             UpdateModulesSummaryText();
         }
 
@@ -681,6 +716,14 @@ namespace AngelSystemLoggerPro
             _chkLogServices.IsChecked = _settings.LogWindowsServices;
             _chkLogFileDrops.IsChecked = _settings.LogFileDrops;
             _chkLogStartup.IsChecked = _settings.LogStartupChanges;
+            _chkLogUsb.IsChecked = _settings.LogUsbDevices;
+            _chkLogAudioBt.IsChecked = _settings.LogAudioBluetooth;
+            _chkLogWifi.IsChecked = _settings.LogWifiNetwork;
+            _chkLogClipboard.IsChecked = _settings.LogClipboardActivity;
+            _chkLogUserFiles.IsChecked = _settings.LogUserFileActivity;
+            _chkLogInstalledApps.IsChecked = _settings.LogInstalledApps;
+            _chkLogWinUpdates.IsChecked = _settings.LogWindowsUpdates;
+            _chkLogDisplay.IsChecked = _settings.LogDisplaySession;
             UpdateModulesSummaryText();
 
             SelectComboByTag(_batteryIntervalCombo, _settings.BatteryIntervalMinutes.ToString(), 1);
@@ -754,6 +797,14 @@ namespace AngelSystemLoggerPro
             _settings.LogWindowsServices = _chkLogServices.IsChecked == true;
             _settings.LogFileDrops = _chkLogFileDrops.IsChecked == true;
             _settings.LogStartupChanges = _chkLogStartup.IsChecked == true;
+            _settings.LogUsbDevices = _chkLogUsb.IsChecked == true;
+            _settings.LogAudioBluetooth = _chkLogAudioBt.IsChecked == true;
+            _settings.LogWifiNetwork = _chkLogWifi.IsChecked == true;
+            _settings.LogClipboardActivity = _chkLogClipboard.IsChecked == true;
+            _settings.LogUserFileActivity = _chkLogUserFiles.IsChecked == true;
+            _settings.LogInstalledApps = _chkLogInstalledApps.IsChecked == true;
+            _settings.LogWindowsUpdates = _chkLogWinUpdates.IsChecked == true;
+            _settings.LogDisplaySession = _chkLogDisplay.IsChecked == true;
 
             _settings.BatteryIntervalMinutes = ReadComboTagInt(_batteryIntervalCombo, 5);
             _settings.EnableSecurityNotifications = _enableSecurityNotifCheck.IsChecked == true;
