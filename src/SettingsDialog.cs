@@ -265,7 +265,7 @@ namespace AngelSystemLoggerPro
                                     <ComboBoxItem Content='Every 30 minutes' Tag='30'/>
                                 </ComboBox>
                             </Grid>
-                            <CheckBox x:Name='EnableSecurityNotifCheck' Content='Send Windows notification ("Security: Suspicious Activity") when suspicious behavior is detected'
+                            <CheckBox x:Name='EnableSecurityNotifCheck' Content='Send Windows notification (&quot;Security: Suspicious Activity&quot;) when suspicious behavior is detected'
                                       Foreground='#FBBF24' FontSize='12.2'/>
                         </StackPanel>
                     </Border>
