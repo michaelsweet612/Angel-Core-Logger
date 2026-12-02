@@ -987,7 +987,7 @@ while ($true) {
                 if ($Settings.LogAppsAndWindows) {
                     Emit-ActivityEvent -Category "APP" -Badge "APP OPENED" `
                         -Title "$pName.exe opened ('$($pInfo.Title)')" `
-                        -Subtitle "$friendlyDesc — launched by $parentName" `
+                        -Subtitle "$friendlyDesc - launched by $parentName" `
                         -Details "Publisher: $($pubInfo.Publisher) | PID: $newId | Parent: $parentName" `
                         -Severity "Success" `
                         -ProcessId $newId -ProcessName "$pName.exe" -ProcessPath $exePath `

@@ -22,6 +22,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate Start-LocalLogger.ps1 syntax in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ".\Start-LocalLogger.ps1").Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors -and $errors.Count -gt 0) {
+            foreach ($e in $errors) { Write-Error $e.Message }
+            throw "Start-LocalLogger.ps1 failed Windows PowerShell 5.1 syntax validation."
+          }
+          Write-Host "[OK] Start-LocalLogger.ps1 parsed cleanly in Windows PowerShell 5.1 with 0 errors." -ForegroundColor Green
+
       - name: Build AngelSystemLoggerPro.exe via Build-Exe.ps1
         shell: powershell
         run: |

@@ -535,7 +535,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.1.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.1.1' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -1829,8 +1829,24 @@ namespace AngelSystemLoggerPro
 
                 _psEngineProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 _psEngineProcess.OutputDataReceived += OnPowerShellOutputReceived;
+                _psEngineProcess.ErrorDataReceived += (s, errArgs) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(errArgs.Data))
+                    {
+                        string errLine = errArgs.Data.Trim();
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            _engineStatusText.Text = "Engine Error";
+                            _engineStatusDot.Fill = ProcessActionHelper.MakeFrozenBrush("#F87171");
+                            AddSyntheticEvent("SECURITY", "ENGINE ERROR",
+                                "PowerShell telemetry engine reported an error",
+                                errLine, scriptPath, "Warning");
+                        }));
+                    }
+                };
                 _psEngineProcess.Start();
                 _psEngineProcess.BeginOutputReadLine();
+                _psEngineProcess.BeginErrorReadLine();
             }
             catch (Exception ex)
             {
