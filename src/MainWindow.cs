@@ -38,6 +38,7 @@ namespace AngelSystemLoggerPro
 
         // Collections & Views
         private readonly ObservableCollection<ActivityEventItem> _allEvents = new ObservableCollection<ActivityEventItem>();
+        private readonly ObservableCollection<ActivityEventItem> _securityAlerts = new ObservableCollection<ActivityEventItem>();
         private readonly ObservableCollection<HiddenProcessItem> _hiddenProcesses = new ObservableCollection<HiddenProcessItem>();
         private readonly ObservableCollection<NetworkConnectionItem> _connections = new ObservableCollection<NetworkConnectionItem>();
         private readonly ObservableCollection<ListeningPortItem> _listeningPorts = new ObservableCollection<ListeningPortItem>();
@@ -47,6 +48,7 @@ namespace AngelSystemLoggerPro
         private readonly ObservableCollection<StartupTaskItem> _fileDrops = new ObservableCollection<StartupTaskItem>();
 
         private ICollectionView _eventsView;
+        private ICollectionView _securityView;
         private ICollectionView _hiddenView;
         private ICollectionView _connectionsView;
         private ICollectionView _listeningView;
@@ -59,13 +61,14 @@ namespace AngelSystemLoggerPro
         private bool _isPaused = false;
         private DispatcherTimer _autoCycleTimer;
         private readonly Dictionary<string, DateTime> _lastSecurityAlertByProc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        private string _activeMainTab = "ACTIVITY"; // ACTIVITY, HIDDEN, NETWORK, STARTUP
+        private string _activeMainTab = "ACTIVITY"; // ACTIVITY, SECURITY, HIDDEN, NETWORK, STARTUP
         private string _activeNetSubTab = "CONNS";  // CONNS, LISTEN, PRIVACY
         private string _activeStartSubTab = "STARTUP"; // STARTUP, TASKS, DROPS
         private string _selectedCategory = "ALL";
         private string _searchQuery = "";
         private bool _onlyHiddenWithNet = false;
         private bool _hideMicrosoftHidden = false;
+        private bool _showReviewedSecurity = false;
         private int _totalHiddenProcessCount = 0;
 
         private int _cntAll = 0;
@@ -78,11 +81,12 @@ namespace AngelSystemLoggerPro
         private TextBlock _engineStatusText;
         private Ellipse _engineStatusDot;
         private TextBlock _vitalsText;
+        private TextBlock _cycleStatusText;
         private Border _privBadge;
         private TextBlock _privBadgeText;
 
-        private Button _navActivityBtn, _navHiddenBtn, _navNetworkBtn, _navStartupBtn;
-        private Grid _viewActivity, _viewHidden, _viewNetwork, _viewStartup;
+        private Button _navActivityBtn, _navSecurityBtn, _navHiddenBtn, _navNetworkBtn, _navStartupBtn;
+        private Grid _viewActivity, _viewSecurity, _viewHidden, _viewNetwork, _viewStartup;
 
         private Border _statAllCard, _statHiddenCard, _statNetCard, _statAppCard, _statPrivCard;
         private TextBlock _statAllText, _statHiddenText, _statNetText, _statAppText, _statPrivText;
@@ -93,6 +97,14 @@ namespace AngelSystemLoggerPro
 
         private Border _emptyStatePanel;
         private ListBox _eventsListBox;
+
+        // Security Alerts tab controls
+        private TextBlock _securitySummaryText;
+        private CheckBox _securityShowReviewedCheck;
+        private Border _securityEmptyPanel;
+        private ListBox _securityListBox;
+        private TextBlock _securityInspectorText;
+        private ActivityEventItem _selectedSecurityAlert;
 
         // Hidden Background tab controls
         private TextBlock _hiddenSummaryText;
@@ -326,7 +338,11 @@ namespace AngelSystemLoggerPro
                     ContextMenuStrip = menu
                 };
                 _trayIcon.DoubleClick += (s, e) => BringToForeground();
-                _trayIcon.BalloonTipClicked += (s, e) => BringToForeground();
+                _trayIcon.BalloonTipClicked += (s, e) =>
+                {
+                    BringToForeground();
+                    Dispatcher.BeginInvoke(new Action(() => SwitchMainTab("SECURITY")));
+                };
             }
             catch { }
         }
@@ -540,7 +556,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.2.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.3.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -551,13 +567,14 @@ namespace AngelSystemLoggerPro
                     <Border Background='#151519' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='5' Padding='10,2.5' Margin='0,0,8,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='VitalsText' Text='CPU 0%  •  RAM 0%  •  Mic: Idle  •  Cam: Idle' Foreground='#A1A1AA' FontSize='11' FontFamily='Consolas'/>
                     </Border>
+                    <Button x:Name='SettingsBtn' Style='{StaticResource DarkPillBtn}' Content='⚙ Settings' FontSize='11' Padding='9,2.5' Margin='0,0,6,0' ToolTip='Open Global Settings, Logging Modules, Schedules &amp; Security Verdicts'/>
                     <Button x:Name='TrayBtn' Style='{StaticResource DarkPillBtn}' Content='▾ Send to Tray' FontSize='11' Padding='9,2.5' ToolTip='Hide window to System Tray while keeping monitoring active'/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- 2. TOP NAVIGATION TABS, SEARCH & ACTION BUTTONS -->
-        <Border Grid.Row='1' Background='#1F1F24' BorderBrush='#2A2A32' BorderThickness='0,0,0,1' Padding='14,0'>
+        <Border Grid.Row='1' Background='#1F1F24' BorderBrush='#2A2A32' BorderThickness='0,0,0,1' Padding='12,0'>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width='Auto'/>
@@ -565,12 +582,13 @@ namespace AngelSystemLoggerPro
                     <ColumnDefinition Width='Auto'/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 4 Main Navigation Tabs -->
+                <!-- 5 Main Navigation Tabs -->
                 <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
-                    <Button x:Name='NavActivityBtn' Style='{StaticResource NavTabBtn}' Background='#2E2E37' Foreground='#F4F4F5' Content='Live Feed (0)'/>
-                    <Button x:Name='NavHiddenBtn' Style='{StaticResource NavTabBtn}' Content='Hidden BG (0)'/>
-                    <Button x:Name='NavNetworkBtn' Style='{StaticResource NavTabBtn}' Content='Net &amp; Privacy (0)'/>
-                    <Button x:Name='NavStartupBtn' Style='{StaticResource NavTabBtn}' Content='Startup &amp; Tasks (0)'/>
+                    <Button x:Name='NavActivityBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Background='#2E2E37' Foreground='#F4F4F5' Content='Live Feed (0)'/>
+                    <Button x:Name='NavSecurityBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Security Alerts (0)'/>
+                    <Button x:Name='NavHiddenBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Hidden BG (0)'/>
+                    <Button x:Name='NavNetworkBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Net &amp; Privacy (0)'/>
+                    <Button x:Name='NavStartupBtn' Style='{StaticResource NavTabBtn}' Padding='9,5.5' Content='Startup &amp; Tasks (0)'/>
                 </StackPanel>
 
                 <!-- Search Input with Placeholder -->
@@ -743,6 +761,110 @@ namespace AngelSystemLoggerPro
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+            </Grid>
+
+            <!-- VIEW 1B: SECURITY ALERTS & SUSPICIOUS ACTIVITY MANAGER (MONITOR-ONLY) -->
+            <Grid x:Name='ViewSecurity' Visibility='Collapsed'>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height='46'/>
+                    <RowDefinition Height='*'/>
+                    <RowDefinition Height='50'/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row='0' Background='#221C18' BorderBrush='#3D2C1E' BorderThickness='0,0,0,1' Padding='14,0'>
+                    <Grid>
+                        <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                            <Ellipse Width='8' Height='8' Fill='#FBBF24' Margin='0,0,8,0'/>
+                            <TextBlock x:Name='SecuritySummaryText' Text='Monitor-Only Alerts: Angel Core Logger notifies you of suspicious activity without taking automatic action.'
+                                       Foreground='#F4F4F5' FontSize='12' FontWeight='Medium' VerticalAlignment='Center'/>
+                        </StackPanel>
+                        <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center'>
+                            <CheckBox x:Name='SecurityShowReviewedCheck' Content='Show Safe / Reviewed' Foreground='#A1A1AA' FontSize='12' Margin='0,0,12,0' VerticalAlignment='Center'/>
+                            <Button x:Name='SecurityClearSafeBtn' Style='{StaticResource DarkPillBtn}' Content='Clear Safe' Padding='10,4' FontSize='11.5'/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row='1'>
+                    <Border x:Name='SecurityEmptyPanel' Visibility='Visible' HorizontalAlignment='Center' VerticalAlignment='Center' Padding='24'>
+                        <StackPanel HorizontalAlignment='Center'>
+                            <TextBlock Text='No Active Security Alerts' FontSize='16' FontWeight='SemiBold' Foreground='#34D399' HorizontalAlignment='Center'/>
+                            <TextBlock Text='Suspicious background scripts, unsigned hidden processes, startup persistence additions, and threats will appear here so you can inspect and decide.'
+                                       FontSize='12.5' Foreground='#71717A' HorizontalAlignment='Center' TextWrapping='Wrap' TextAlignment='Center' MaxWidth='500' Margin='0,8,0,0'/>
+                        </StackPanel>
+                    </Border>
+
+                    <ListBox x:Name='SecurityListBox' Background='Transparent' BorderThickness='0'
+                             ScrollViewer.HorizontalScrollBarVisibility='Disabled' Padding='14,10'>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType='ListBoxItem'>
+                                <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+                                <Setter Property='Padding' Value='0'/>
+                                <Setter Property='Margin' Value='0,0,0,6'/>
+                                <Setter Property='Background' Value='Transparent'/>
+                                <Setter Property='Template'>
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType='ListBoxItem'>
+                                            <Border x:Name='SecBd' CornerRadius='8' Background='#221E22' BorderBrush='#3D2B24' BorderThickness='1' Padding='12,9' Cursor='Hand'>
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property='IsMouseOver' Value='True'>
+                                                    <Setter TargetName='SecBd' Property='Background' Value='#282226'/>
+                                                    <Setter TargetName='SecBd' Property='BorderBrush' Value='#FBBF24'/>
+                                                </Trigger>
+                                                <Trigger Property='IsSelected' Value='True'>
+                                                    <Setter TargetName='SecBd' Property='Background' Value='#2B2326'/>
+                                                    <Setter TargetName='SecBd' Property='BorderBrush' Value='#D5A449'/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width='124'/>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='84'/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column='0' VerticalAlignment='Top'>
+                                        <Border Background='{Binding VerdictBg}' CornerRadius='5' Padding='7,3.5' HorizontalAlignment='Left'>
+                                            <TextBlock Text='{Binding VerdictBadgeText}' Foreground='{Binding VerdictFg}' FontSize='10' FontWeight='Bold' FontFamily='Consolas'/>
+                                        </Border>
+                                        <TextBlock Text='{Binding Badge}' Foreground='#A1A1AA' FontSize='9.5' FontFamily='Consolas' Margin='1,4,0,0'/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column='1' Margin='8,0,12,0'>
+                                        <TextBlock Text='{Binding Title}' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold' TextWrapping='Wrap'/>
+                                        <TextBlock Text='{Binding VerdictReason}' Foreground='#FBBF24' FontSize='11.5' Margin='0,2.5,0,0' TextWrapping='Wrap'/>
+                                        <TextBlock Text='{Binding Details}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Column='2' Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right' VerticalAlignment='Top'/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <Border Grid.Row='2' Background='#1B1B20' BorderBrush='#27272E' BorderThickness='0,1,0,0' Padding='14,0'>
+                    <Grid>
+                        <TextBlock x:Name='SecurityInspectorText' Text='Select an alert above to inspect, mark Safe (leave alone), keep watching, or flag as Threat.'
+                                   Foreground='#A1A1AA' FontSize='11.5' FontFamily='Consolas' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' Margin='0,0,470,0'/>
+                        <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center'>
+                            <Button x:Name='SecInspectBtn' Style='{StaticResource GoldActionBtn}' Content='Inspect' Padding='10,5' FontSize='11.5' Margin='0,0,6,0'/>
+                            <Button x:Name='SecSafeBtn' Style='{StaticResource DarkPillBtn}' Content='✓ Mark Safe' Foreground='#34D399' Padding='10,5' FontSize='11.5' Margin='0,0,6,0'/>
+                            <Button x:Name='SecSuspBtn' Style='{StaticResource DarkPillBtn}' Content='⚠ Watch' Foreground='#FBBF24' Padding='10,5' FontSize='11.5' Margin='0,0,6,0'/>
+                            <Button x:Name='SecThreatBtn' Style='{StaticResource DarkPillBtn}' Content='✖ Threat' Foreground='#F87171' Padding='10,5' FontSize='11.5' Margin='0,0,6,0'/>
+                            <Button x:Name='SecOpenLocBtn' Style='{StaticResource DarkPillBtn}' Content='Folder' Padding='10,5' FontSize='11.5'/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </Grid>
 
             <!-- VIEW 2: HIDDEN BACKGROUND PROCESSES X-RAY -->
@@ -1073,8 +1195,8 @@ namespace AngelSystemLoggerPro
 
                 <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
                     <TextBlock x:Name='DiskFreeText' Text='0.0 GB free' Foreground='#A1A1AA' FontSize='12' FontFamily='Consolas' VerticalAlignment='Center'/>
-                    <TextBlock Text='  •  RAM-Only (No Disk Logs)' Foreground='#34D399' FontSize='11.5' VerticalAlignment='Center' Margin='4,0,10,0'/>
-                    <Button x:Name='SettingsBtn' Style='{StaticResource DarkPillBtn}' Content='⚙ Settings' Padding='10,4'/>
+                    <TextBlock Text='  •  RAM-Only' Foreground='#34D399' FontSize='11.5' VerticalAlignment='Center' Margin='4,0,8,0'/>
+                    <TextBlock x:Name='CycleStatusText' Text='' Foreground='#D5A449' FontSize='11.5' FontFamily='Consolas' VerticalAlignment='Center'/>
                 </StackPanel>
 
                 <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
@@ -1131,19 +1253,83 @@ namespace AngelSystemLoggerPro
 
             // Navigation tabs & views
             _navActivityBtn = (Button)root.FindName("NavActivityBtn");
+            _navSecurityBtn = (Button)root.FindName("NavSecurityBtn");
             _navHiddenBtn = (Button)root.FindName("NavHiddenBtn");
             _navNetworkBtn = (Button)root.FindName("NavNetworkBtn");
             _navStartupBtn = (Button)root.FindName("NavStartupBtn");
 
             _viewActivity = (Grid)root.FindName("ViewActivity");
+            _viewSecurity = (Grid)root.FindName("ViewSecurity");
             _viewHidden = (Grid)root.FindName("ViewHidden");
             _viewNetwork = (Grid)root.FindName("ViewNetwork");
             _viewStartup = (Grid)root.FindName("ViewStartup");
 
             _navActivityBtn.Click += (s, e) => SwitchMainTab("ACTIVITY");
+            _navSecurityBtn.Click += (s, e) => SwitchMainTab("SECURITY");
             _navHiddenBtn.Click += (s, e) => SwitchMainTab("HIDDEN");
             _navNetworkBtn.Click += (s, e) => SwitchMainTab("NETWORK");
             _navStartupBtn.Click += (s, e) => SwitchMainTab("STARTUP");
+
+            // Security Alerts view bindings
+            _securitySummaryText = (TextBlock)root.FindName("SecuritySummaryText");
+            _securityShowReviewedCheck = (CheckBox)root.FindName("SecurityShowReviewedCheck");
+            _securityEmptyPanel = (Border)root.FindName("SecurityEmptyPanel");
+            _securityListBox = (ListBox)root.FindName("SecurityListBox");
+            _securityInspectorText = (TextBlock)root.FindName("SecurityInspectorText");
+
+            _securityShowReviewedCheck.Click += (s, e) =>
+            {
+                _showReviewedSecurity = _securityShowReviewedCheck.IsChecked == true;
+                if (_securityView != null) _securityView.Refresh();
+                UpdateSecurityCounters();
+            };
+            ((Button)root.FindName("SecurityClearSafeBtn")).Click += (s, e) =>
+            {
+                for (int i = _securityAlerts.Count - 1; i >= 0; i--)
+                {
+                    if (_securityAlerts[i].Verdict == "SAFE" || _securityAlerts[i].Verdict == "TRUSTED")
+                        _securityAlerts.RemoveAt(i);
+                }
+                UpdateSecurityCounters();
+            };
+            _securityListBox.SelectionChanged += (s, e) =>
+            {
+                _selectedSecurityAlert = _securityListBox.SelectedItem as ActivityEventItem;
+                if (_selectedSecurityAlert != null)
+                {
+                    _securityInspectorText.Text = string.Format("{0} | {1} | {2}",
+                        _selectedSecurityAlert.VerdictBadgeText,
+                        string.IsNullOrEmpty(_selectedSecurityAlert.ProcessName) ? _selectedSecurityAlert.Badge : _selectedSecurityAlert.ProcessName,
+                        _selectedSecurityAlert.VerdictReason);
+                }
+            };
+            _securityListBox.MouseDoubleClick += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null) OpenEventInspectorDialog(_selectedSecurityAlert);
+            };
+            ((Button)root.FindName("SecInspectBtn")).Click += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null) OpenEventInspectorDialog(_selectedSecurityAlert);
+            };
+            ((Button)root.FindName("SecSafeBtn")).Click += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null && !string.IsNullOrEmpty(_selectedSecurityAlert.ProcessName))
+                    SetProcessVerdict(_selectedSecurityAlert.ProcessName, "SAFE");
+            };
+            ((Button)root.FindName("SecSuspBtn")).Click += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null && !string.IsNullOrEmpty(_selectedSecurityAlert.ProcessName))
+                    SetProcessVerdict(_selectedSecurityAlert.ProcessName, "SUSPICIOUS");
+            };
+            ((Button)root.FindName("SecThreatBtn")).Click += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null && !string.IsNullOrEmpty(_selectedSecurityAlert.ProcessName))
+                    SetProcessVerdict(_selectedSecurityAlert.ProcessName, "THREAT");
+            };
+            ((Button)root.FindName("SecOpenLocBtn")).Click += (s, e) =>
+            {
+                if (_selectedSecurityAlert != null) ProcessActionHelper.OpenFileLocation(_selectedSecurityAlert.ProcessPath);
+            };
 
             // Search & Top actions
             _searchBox = (TextBox)root.FindName("SearchBox");
@@ -1277,8 +1463,9 @@ namespace AngelSystemLoggerPro
             _subTasksBtn.Click += (s, e) => SwitchStartSubTab("TASKS");
             _subDropsBtn.Click += (s, e) => SwitchStartSubTab("DROPS");
 
-            // Footer controls
+            // Footer & Top Settings controls
             _diskFreeText = (TextBlock)root.FindName("DiskFreeText");
+            _cycleStatusText = (TextBlock)root.FindName("CycleStatusText");
             _settingsBtn = (Button)root.FindName("SettingsBtn");
             _ipMaskToggle = (ToggleButton)root.FindName("IpMaskToggle");
             _deepBgToggle = (ToggleButton)root.FindName("DeepBgToggle");
@@ -1335,11 +1522,13 @@ namespace AngelSystemLoggerPro
         {
             _activeMainTab = tab;
             _viewActivity.Visibility = (tab == "ACTIVITY") ? Visibility.Visible : Visibility.Collapsed;
+            _viewSecurity.Visibility = (tab == "SECURITY") ? Visibility.Visible : Visibility.Collapsed;
             _viewHidden.Visibility = (tab == "HIDDEN") ? Visibility.Visible : Visibility.Collapsed;
             _viewNetwork.Visibility = (tab == "NETWORK") ? Visibility.Visible : Visibility.Collapsed;
             _viewStartup.Visibility = (tab == "STARTUP") ? Visibility.Visible : Visibility.Collapsed;
 
             StyleTabButton(_navActivityBtn, tab == "ACTIVITY");
+            StyleTabButton(_navSecurityBtn, tab == "SECURITY");
             StyleTabButton(_navHiddenBtn, tab == "HIDDEN");
             StyleTabButton(_navNetworkBtn, tab == "NETWORK");
             StyleTabButton(_navStartupBtn, tab == "STARTUP");
@@ -1402,6 +1591,10 @@ namespace AngelSystemLoggerPro
             _eventsView.Filter = FilterActivityEvent;
             _eventsListBox.ItemsSource = _eventsView;
 
+            _securityView = CollectionViewSource.GetDefaultView(_securityAlerts);
+            _securityView.Filter = FilterSecurityAlert;
+            _securityListBox.ItemsSource = _securityView;
+
             _hiddenView = CollectionViewSource.GetDefaultView(_hiddenProcesses);
             _hiddenView.Filter = FilterHiddenProcess;
             _hiddenListBox.ItemsSource = _hiddenView;
@@ -1434,6 +1627,7 @@ namespace AngelSystemLoggerPro
         private void RefreshAllViews()
         {
             if (_eventsView != null) _eventsView.Refresh();
+            if (_securityView != null) _securityView.Refresh();
             if (_hiddenView != null) _hiddenView.Refresh();
             if (_connectionsView != null) _connectionsView.Refresh();
             if (_listeningView != null) _listeningView.Refresh();
@@ -1441,6 +1635,15 @@ namespace AngelSystemLoggerPro
             if (_startupView != null) _startupView.Refresh();
             if (_tasksView != null) _tasksView.Refresh();
             if (_dropsView != null) _dropsView.Refresh();
+        }
+
+        private bool FilterSecurityAlert(object obj)
+        {
+            ActivityEventItem item = obj as ActivityEventItem;
+            if (item == null) return false;
+            if (!_showReviewedSecurity && (item.Verdict == "SAFE" || item.Verdict == "TRUSTED"))
+                return false;
+            return MatchesSearch(item.Title, item.VerdictReason, item.Details, item.Badge, item.ProcessName, item.Publisher, item.CommandLine, item.ResolvedHost);
         }
 
         private bool MatchesSearch(params string[] fields)
@@ -1541,6 +1744,15 @@ namespace AngelSystemLoggerPro
                     ThreatAnalyzer.EvaluateEvent(ev, _settings);
                 }
             }
+            foreach (ActivityEventItem sec in _securityAlerts)
+            {
+                if (ThreatAnalyzer.NormalizeProcessKey(sec.ProcessName) == key)
+                {
+                    ThreatAnalyzer.EvaluateEvent(sec, _settings);
+                }
+            }
+            if (_securityView != null) _securityView.Refresh();
+            UpdateSecurityCounters();
 
             string label = verdict == "SAFE" ? "Trusted / Safe (no future alerts)" : (verdict == "THREAT" ? "Threat" : "Suspicious (Watch)");
             AddSyntheticEvent("SECURITY", "VERDICT SAVED",
@@ -1550,6 +1762,28 @@ namespace AngelSystemLoggerPro
                 verdict == "THREAT" ? "Warning" : "Success");
         }
 
+        private void UpdateSecurityCounters()
+        {
+            int activeCount = 0;
+            foreach (ActivityEventItem ev in _securityAlerts)
+            {
+                if (ev.Verdict == "SUSPICIOUS" || ev.Verdict == "THREAT") activeCount++;
+            }
+            if (_navSecurityBtn != null)
+            {
+                _navSecurityBtn.Content = string.Format("Security Alerts ({0})", activeCount);
+                if (_activeMainTab != "SECURITY")
+                {
+                    _navSecurityBtn.Foreground = ProcessActionHelper.MakeFrozenBrush(activeCount > 0 ? "#FBBF24" : "#A1A1AA");
+                }
+            }
+            if (_securityEmptyPanel != null)
+            {
+                bool anyVisible = _showReviewedSecurity ? (_securityAlerts.Count > 0) : (activeCount > 0);
+                _securityEmptyPanel.Visibility = anyVisible ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
         private void ConfigureAutoPauseResumeTimer()
         {
             if (_autoCycleTimer != null)
@@ -1557,15 +1791,26 @@ namespace AngelSystemLoggerPro
                 _autoCycleTimer.Stop();
                 _autoCycleTimer = null;
             }
-            if (!_settings.AutoPauseResumeEnabled) return;
+            if (!_settings.AutoPauseResumeEnabled)
+            {
+                if (_cycleStatusText != null) _cycleStatusText.Text = "";
+                return;
+            }
 
             int mins = _isPaused ? Math.Max(1, _settings.AutoPauseMinutes) : Math.Max(1, _settings.AutoRunMinutes);
+            if (_cycleStatusText != null)
+            {
+                _cycleStatusText.Text = _isPaused
+                    ? string.Format("•  Timeout Cycle: Paused ({0}m)", _settings.AutoPauseMinutes)
+                    : string.Format("•  Timeout Cycle: {0}m on / {1}m off", _settings.AutoRunMinutes, _settings.AutoPauseMinutes);
+            }
             _autoCycleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(mins) };
             _autoCycleTimer.Tick += (s, e) =>
             {
                 if (!_settings.AutoPauseResumeEnabled)
                 {
                     if (_autoCycleTimer != null) _autoCycleTimer.Stop();
+                    if (_cycleStatusText != null) _cycleStatusText.Text = "";
                     return;
                 }
                 bool nextPaused = !_isPaused;
@@ -1641,7 +1886,9 @@ namespace AngelSystemLoggerPro
         private void UpdateSettingsButtonLabel()
         {
             int mutedCount = Math.Max(0, _settings.ExcludedProcesses.Count - 2);
-            _settingsBtn.Content = string.Format("⚙ Settings (Muted: {0})", mutedCount);
+            _settingsBtn.Content = mutedCount > 0
+                ? string.Format("⚙ Settings ({0})", mutedCount)
+                : "⚙ Settings";
         }
 
         private void OpenSettingsDialog()
@@ -1657,7 +1904,10 @@ namespace AngelSystemLoggerPro
                     UpdateSettingsButtonLabel();
                     ConfigureAutoPauseResumeTimer();
                     foreach (ActivityEventItem ev in _allEvents) ThreatAnalyzer.EvaluateEvent(ev, _settings);
+                    foreach (ActivityEventItem sec in _securityAlerts) ThreatAnalyzer.EvaluateEvent(sec, _settings);
                     if (_eventsView != null) _eventsView.Refresh();
+                    if (_securityView != null) _securityView.Refresh();
+                    UpdateSecurityCounters();
                 },
                 () => ExportFullReport(),
                 () => ExportFullPdfReport(),
@@ -2028,6 +2278,14 @@ namespace AngelSystemLoggerPro
 
             bool shouldNotify = ThreatAnalyzer.EvaluateEvent(item, _settings);
             InsertActivityItem(item);
+
+            if (item.Verdict == "SUSPICIOUS" || item.Verdict == "THREAT")
+            {
+                _securityAlerts.Insert(0, item);
+                if (_securityAlerts.Count > 250)
+                    _securityAlerts.RemoveAt(_securityAlerts.Count - 1);
+                UpdateSecurityCounters();
+            }
 
             if (shouldNotify && _settings.EnableSecurityNotifications)
             {

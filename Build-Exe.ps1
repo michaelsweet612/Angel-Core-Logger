@@ -105,7 +105,7 @@ $CompileArgs = @(
     "/resource:`"$Ps1Path`",Start-LocalLogger.ps1"
 ) + $CsFiles
 
-Write-Host "[2/3] Compiling Angel Core Logger v3.2.0 GUI executable..." -ForegroundColor Cyan
+Write-Host "[2/3] Compiling Angel Core Logger v3.3.0 GUI executable..." -ForegroundColor Cyan
 $Proc = Start-Process -FilePath $CscPath -ArgumentList $CompileArgs -NoNewWindow -Wait -PassThru
 if ($Proc.ExitCode -ne 0) {
     throw "Compilation failed with exit code $($Proc.ExitCode)."
