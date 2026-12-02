@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Angel Core Logger - PowerShell Deep Background & System Activity Engine
 .DESCRIPTION
@@ -40,6 +40,16 @@ $Settings = [ordered]@{
     UseAdminFeatures       = $AdminMode.IsPresent
     EnableFileLogging      = $false
     PollIntervalMs         = $PollMs
+    LogHiddenProcesses     = $true
+    LogAppsAndWindows      = $true
+    LogNetworkConnections  = $true
+    LogListeningPorts      = $true
+    LogDnsLookups          = $true
+    LogHardwarePrivacy     = $true
+    LogScheduledTasks      = $true
+    LogWindowsServices     = $true
+    LogFileDrops           = $true
+    LogStartupChanges      = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -53,8 +63,21 @@ function Sync-ExternalSettings {
                 $script:LastSettingsWriteUtc = $fi.LastWriteTimeUtc
                 $raw = Get-Content $SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
                 if ($null -ne $raw) {
-                    if ($null -ne $raw.MaskIp)          { $Settings.FilterIPAddresses  = [bool]$raw.MaskIp }
-                    if ($null -ne $raw.DeepHiddenMode)  { $Settings.DeepBackgroundMode = [bool]$raw.DeepHiddenMode }
+                    if ($null -ne $raw.MaskIp)                 { $Settings.FilterIPAddresses     = [bool]$raw.MaskIp }
+                    if ($null -ne $raw.DeepHiddenMode)         { $Settings.DeepBackgroundMode    = [bool]$raw.DeepHiddenMode }
+                    if ($null -ne $raw.PollIntervalMs -and [int]$raw.PollIntervalMs -ge 250) {
+                        $Settings.PollIntervalMs = [int]$raw.PollIntervalMs
+                    }
+                    if ($null -ne $raw.LogHiddenProcesses)     { $Settings.LogHiddenProcesses    = [bool]$raw.LogHiddenProcesses }
+                    if ($null -ne $raw.LogAppsAndWindows)      { $Settings.LogAppsAndWindows     = [bool]$raw.LogAppsAndWindows }
+                    if ($null -ne $raw.LogNetworkConnections)  { $Settings.LogNetworkConnections = [bool]$raw.LogNetworkConnections }
+                    if ($null -ne $raw.LogListeningPorts)      { $Settings.LogListeningPorts     = [bool]$raw.LogListeningPorts }
+                    if ($null -ne $raw.LogDnsLookups)          { $Settings.LogDnsLookups         = [bool]$raw.LogDnsLookups }
+                    if ($null -ne $raw.LogHardwarePrivacy)     { $Settings.LogHardwarePrivacy    = [bool]$raw.LogHardwarePrivacy }
+                    if ($null -ne $raw.LogScheduledTasks)      { $Settings.LogScheduledTasks     = [bool]$raw.LogScheduledTasks }
+                    if ($null -ne $raw.LogWindowsServices)     { $Settings.LogWindowsServices    = [bool]$raw.LogWindowsServices }
+                    if ($null -ne $raw.LogFileDrops)           { $Settings.LogFileDrops          = [bool]$raw.LogFileDrops }
+                    if ($null -ne $raw.LogStartupChanges)      { $Settings.LogStartupChanges     = [bool]$raw.LogStartupChanges }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -904,7 +927,7 @@ while ($true) {
         if (-not $Procs.ContainsKey($p.Id)) {
             $NewPids.Add($p.Id)
         }
-        elseif ($p.MainWindowTitle -and $Procs[$p.Id].Title -ne $p.MainWindowTitle) {
+        elseif ($Settings.LogAppsAndWindows -and $p.MainWindowTitle -and $Procs[$p.Id].Title -ne $p.MainWindowTitle) {
             $wMeta = Get-ProcessPathAndTrust $p.Id $p.ProcessName
             Emit-ActivityEvent -Category "WINDOW" -Badge "ACTIVE TAB" `
                 -Title "$($p.ProcessName).exe switched to '$($p.MainWindowTitle)'" `
@@ -916,7 +939,7 @@ while ($true) {
         }
     }
 
-    if ($NewPids.Count -gt 0) {
+    if ($NewPids.Count -gt 0 -and ($Settings.LogAppsAndWindows -or ($Settings.DeepBackgroundMode -and $Settings.LogHiddenProcesses))) {
         $CimMap = @{}
         foreach ($cimObj in (Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine)) {
             $CimMap[[int]$cimObj.ProcessId] = $cimObj
@@ -961,15 +984,17 @@ while ($true) {
             $isScriptHost = ($pName -in @("powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32", "schtasks", "bitsadmin"))
 
             if ($hasWindow) {
-                Emit-ActivityEvent -Category "APP" -Badge "APP OPENED" `
-                    -Title "$pName.exe opened ('$($pInfo.Title)')" `
-                    -Subtitle "$friendlyDesc — launched by $parentName" `
-                    -Details "Publisher: $($pubInfo.Publisher) | PID: $newId | Parent: $parentName" `
-                    -Severity "Success" `
-                    -ProcessId $newId -ProcessName "$pName.exe" -ProcessPath $exePath `
-                    -ParentChain $parentChain -CommandLine $cmdLine `
-                    -Publisher $pubInfo.Publisher -IsSigned $pubInfo.Signed
-            } elseif ($Settings.DeepBackgroundMode) {
+                if ($Settings.LogAppsAndWindows) {
+                    Emit-ActivityEvent -Category "APP" -Badge "APP OPENED" `
+                        -Title "$pName.exe opened ('$($pInfo.Title)')" `
+                        -Subtitle "$friendlyDesc — launched by $parentName" `
+                        -Details "Publisher: $($pubInfo.Publisher) | PID: $newId | Parent: $parentName" `
+                        -Severity "Success" `
+                        -ProcessId $newId -ProcessName "$pName.exe" -ProcessPath $exePath `
+                        -ParentChain $parentChain -CommandLine $cmdLine `
+                        -Publisher $pubInfo.Publisher -IsSigned $pubInfo.Signed
+                }
+            } elseif ($Settings.DeepBackgroundMode -and $Settings.LogHiddenProcesses) {
                 $badge = if ($isScriptHost) { "SILENT SCRIPT" } else { "HIDDEN SPAWN" }
                 $sev   = if ($isScriptHost -or -not $pubInfo.Signed) { "Warning" } else { "Hidden" }
                 $svcTag = if ($svcLabel) { " [$svcLabel]" } else { "" }
@@ -993,14 +1018,16 @@ while ($true) {
             $exitMeta = if ($script:PidMetaCache.ContainsKey($exitKey)) { $script:PidMetaCache[$exitKey] } else { Get-PublisherInfo -ExePath "" -FallbackName $oldProc.Name }
             $wasVisible = ($oldProc.Handle -ne 0 -and -not [string]::IsNullOrWhiteSpace($oldProc.Title))
             if ($wasVisible) {
-                Emit-ActivityEvent -Category "APP" -Badge "APP CLOSED" `
-                    -Title "$($oldProc.Name).exe closed" `
-                    -Subtitle "Application exited (window: '$($oldProc.Title)')" `
-                    -Details "PID: $oldId" `
-                    -Severity "Info" `
-                    -ProcessId $oldId -ProcessName "$($oldProc.Name).exe" -ProcessPath $(if ($exitMeta.Path) { $exitMeta.Path } else { "" }) `
-                    -Publisher $exitMeta.Publisher -IsSigned $exitMeta.Signed
-            } elseif ($Settings.DeepBackgroundMode -and $oldProc.Name -notin @("conhost", "backgroundTaskHost")) {
+                if ($Settings.LogAppsAndWindows) {
+                    Emit-ActivityEvent -Category "APP" -Badge "APP CLOSED" `
+                        -Title "$($oldProc.Name).exe closed" `
+                        -Subtitle "Application exited (window: '$($oldProc.Title)')" `
+                        -Details "PID: $oldId" `
+                        -Severity "Info" `
+                        -ProcessId $oldId -ProcessName "$($oldProc.Name).exe" -ProcessPath $(if ($exitMeta.Path) { $exitMeta.Path } else { "" }) `
+                        -Publisher $exitMeta.Publisher -IsSigned $exitMeta.Signed
+                }
+            } elseif ($Settings.DeepBackgroundMode -and $Settings.LogHiddenProcesses -and $oldProc.Name -notin @("conhost", "backgroundTaskHost")) {
                 Emit-ActivityEvent -Category "HIDDEN" -Badge "BG EXIT" `
                     -Title "Background process $($oldProc.Name).exe exited" `
                     -Subtitle (Get-ProcessFriendlyDescription -ProcName $oldProc.Name -IsHidden $true -ServiceDesc "") `
@@ -1014,63 +1041,67 @@ while ($true) {
     $Procs = $CurrentProcs
 
     # --- B. DNS Cache Lookups & Telemetry Domains ---
-    foreach ($d in (Get-DnsClientCache)) {
-        if ($d.Data -and $d.Entry) { $script:IpToDomainMap[$d.Data] = $d.Entry }
-        if ($d.Entry -and -not $DnsSeen.ContainsKey($d.Entry)) {
-            $DnsSeen[$d.Entry] = $true
-            if ($d.Entry -notin @("localhost", "wpad")) {
-                $isTelemetry = ($d.Entry -match "telemetry|vortex|settings-win|data\.microsoft|events\.data|aria|metrics|analytics|crashlytics|diag")
-                $badge = if ($isTelemetry) { "BG TELEMETRY" } else { "DNS LOOKUP" }
-                $sub = if ($isTelemetry) {
-                    "Background diagnostic or telemetry domain resolved silently"
-                } else {
-                    "Domain resolved$(if ($d.Data) { " to $($d.Data)" })"
+    if ($Settings.LogDnsLookups) {
+        foreach ($d in (Get-DnsClientCache)) {
+            if ($d.Data -and $d.Entry) { $script:IpToDomainMap[$d.Data] = $d.Entry }
+            if ($d.Entry -and -not $DnsSeen.ContainsKey($d.Entry)) {
+                $DnsSeen[$d.Entry] = $true
+                if ($d.Entry -notin @("localhost", "wpad")) {
+                    $isTelemetry = ($d.Entry -match "telemetry|vortex|settings-win|data\.microsoft|events\.data|aria|metrics|analytics|crashlytics|diag")
+                    $badge = if ($isTelemetry) { "BG TELEMETRY" } else { "DNS LOOKUP" }
+                    $sub = if ($isTelemetry) {
+                        "Background diagnostic or telemetry domain resolved silently"
+                    } else {
+                        "Domain resolved$(if ($d.Data) { " to $($d.Data)" })"
+                    }
+                    Emit-ActivityEvent -Category "DNS" -Badge $badge `
+                        -Title "Resolved domain: $($d.Entry)" `
+                        -Subtitle $sub `
+                        -Details "Record: $($d.Data) | TTL: $($d.TimeToLive)s" `
+                        -Severity $(if ($isTelemetry) { "Warning" } else { "Accent" }) `
+                        -RemoteIp $d.Data -ResolvedHost $d.Entry
                 }
-                Emit-ActivityEvent -Category "DNS" -Badge $badge `
-                    -Title "Resolved domain: $($d.Entry)" `
-                    -Subtitle $sub `
-                    -Details "Record: $($d.Data) | TTL: $($d.TimeToLive)s" `
-                    -Severity $(if ($isTelemetry) { "Warning" } else { "Accent" }) `
-                    -RemoteIp $d.Data -ResolvedHost $d.Entry
             }
         }
     }
 
     # --- C. Fast Network Connections & Open Listening Ports ---
     $NetSnap = Get-FastNetSnapshot
-    foreach ($c in $NetSnap.Established) {
-        if ($c.Pid -eq $SelfPid -or $c.Pid -eq $ParentSelfPid) { continue }
-        if ($c.RemoteAddress -notmatch "^(127\.|0\.|::1|fe80:|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|fc00:|fd00:)") {
-            $Key = "$($c.Pid)-$($c.RemoteEndpoint)"
-            if (-not $NetSeen.ContainsKey($Key)) {
-                $NetSeen[$Key] = $true
-                $procInfo = $CurrentProcs[$c.Pid]
-                $appName = if ($procInfo) { $procInfo.Name } else { (Get-Process -Id $c.Pid).ProcessName }
-                if (-not $appName) { $appName = "System" }
-                if ($Settings.ExcludedProcesses -contains $appName) { continue }
+    if ($Settings.LogNetworkConnections) {
+        foreach ($c in $NetSnap.Established) {
+            if ($c.Pid -eq $SelfPid -or $c.Pid -eq $ParentSelfPid) { continue }
+            if ($c.RemoteAddress -notmatch "^(127\.|0\.|::1|fe80:|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|fc00:|fd00:)") {
+                $Key = "$($c.Pid)-$($c.RemoteEndpoint)"
+                if (-not $NetSeen.ContainsKey($Key)) {
+                    $NetSeen[$Key] = $true
+                    $procInfo = $CurrentProcs[$c.Pid]
+                    $appName = if ($procInfo) { $procInfo.Name } else { (Get-Process -Id $c.Pid).ProcessName }
+                    if (-not $appName) { $appName = "System" }
+                    if ($Settings.ExcludedProcesses -contains $appName) { continue }
 
-                $isHiddenApp = ($null -eq $procInfo -or $procInfo.Handle -eq 0 -or [string]::IsNullOrWhiteSpace($procInfo.Title))
-                $svcLabel = Get-ServiceLabelForPid $c.Pid
-                $svcNote = if ($svcLabel) { " [$svcLabel]" } else { "" }
-                $portDesc = Get-PortMeaning $c.RemotePort
-                $knownHost = if ($script:IpToDomainMap.ContainsKey($c.RemoteAddress)) { $script:IpToDomainMap[$c.RemoteAddress] } else { "" }
+                    $isHiddenApp = ($null -eq $procInfo -or $procInfo.Handle -eq 0 -or [string]::IsNullOrWhiteSpace($procInfo.Title))
+                    $svcLabel = Get-ServiceLabelForPid $c.Pid
+                    $svcNote = if ($svcLabel) { " [$svcLabel]" } else { "" }
+                    $portDesc = Get-PortMeaning $c.RemotePort
+                    $knownHost = if ($script:IpToDomainMap.ContainsKey($c.RemoteAddress)) { $script:IpToDomainMap[$c.RemoteAddress] } else { "" }
 
-                $visibilityNote = if ($isHiddenApp) { "Windowless background process" } else { "Active desktop app" }
-                $netMeta = Get-ProcessPathAndTrust $c.Pid $appName
-                $netChain = if ($svcLabel) { "Windows Service -> $appName.exe [$svcLabel] (PID $($c.Pid))" } else { "$appName.exe (PID $($c.Pid))" }
-                Emit-ActivityEvent -Category "NETWORK" -Badge $(if ($isHiddenApp) { "BG NETWORK" } else { "INTERNET" }) `
-                    -Title "$appName.exe$svcNote connected to $($c.RemoteEndpoint)" `
-                    -Subtitle "$visibilityNote via $portDesc" `
-                    -Details "PID: $($c.Pid) | Local: $($c.LocalEndpoint) -> Remote: $($c.RemoteEndpoint) ($($c.State))" `
-                    -Severity $(if ($isHiddenApp) { "Hidden" } else { "Info" }) `
-                    -ProcessId $c.Pid -ProcessName "$appName.exe" -ProcessPath $netMeta.Path `
-                    -ParentChain $netChain -Publisher $netMeta.Publisher -IsSigned $netMeta.Signed `
-                    -RemoteIp $c.RemoteAddress -RemotePort $c.RemotePort -ResolvedHost $knownHost
+                    $visibilityNote = if ($isHiddenApp) { "Windowless background process" } else { "Active desktop app" }
+                    $netMeta = Get-ProcessPathAndTrust $c.Pid $appName
+                    $netChain = if ($svcLabel) { "Windows Service -> $appName.exe [$svcLabel] (PID $($c.Pid))" } else { "$appName.exe (PID $($c.Pid))" }
+                    Emit-ActivityEvent -Category "NETWORK" -Badge $(if ($isHiddenApp) { "BG NETWORK" } else { "INTERNET" }) `
+                        -Title "$appName.exe$svcNote connected to $($c.RemoteEndpoint)" `
+                        -Subtitle "$visibilityNote via $portDesc" `
+                        -Details "PID: $($c.Pid) | Local: $($c.LocalEndpoint) -> Remote: $($c.RemoteEndpoint) ($($c.State))" `
+                        -Severity $(if ($isHiddenApp) { "Hidden" } else { "Info" }) `
+                        -ProcessId $c.Pid -ProcessName "$appName.exe" -ProcessPath $netMeta.Path `
+                        -ParentChain $netChain -Publisher $netMeta.Publisher -IsSigned $netMeta.Signed `
+                        -RemoteIp $c.RemoteAddress -RemotePort $c.RemotePort -ResolvedHost $knownHost
+                }
             }
         }
     }
 
-    if ($Settings.DeepBackgroundMode) {
+    if ($Settings.DeepBackgroundMode -and $Settings.LogListeningPorts) {
         foreach ($l in $NetSnap.Listening) {
             if ($l.Pid -eq $SelfPid -or $l.Pid -eq $ParentSelfPid) { continue }
             $LKey = "$($l.Pid)-$($l.LocalEndpoint)"
@@ -1098,11 +1129,15 @@ while ($true) {
     # --- D. Hardware Privacy Monitor (Mic / Webcam / Location) every 2 cycles (~1.8s) ---
     $PrivacyNow = $null
     if ($LoopCounter % 2 -eq 0 -or $ForceSnapshot) {
-        $PrivacyNow = Get-HardwarePrivacyEntries -EmitChanges
+        if ($Settings.LogHardwarePrivacy) {
+            $PrivacyNow = Get-HardwarePrivacyEntries -EmitChanges
+        } else {
+            $PrivacyNow = Get-HardwarePrivacyEntries
+        }
     }
 
     # --- E. Windows Service Transitions every 3 cycles ---
-    if ($LoopCounter % 3 -eq 0 -or $ForceSnapshot) {
+    if ($Settings.LogWindowsServices -and ($LoopCounter % 3 -eq 0 -or $ForceSnapshot)) {
         $svcChanged = $false
         foreach ($s in (Get-Service)) {
             $statusStr = [string]$s.Status
@@ -1122,43 +1157,46 @@ while ($true) {
 
     # --- F. Persistence & Dropped Executables every 4 cycles (~3.6s) ---
     if ($Settings.DeepBackgroundMode -and ($LoopCounter % 4 -eq 0 -or $ForceSnapshot)) {
-        foreach ($dir in $WatchDirs) {
-            foreach ($f in (Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue)) {
-                if (-not $SeenFiles.ContainsKey($f.FullName)) {
-                    $SeenFiles[$f.FullName] = $true
-                    if ($f.Extension -match "^\.(exe|dll|ps1|bat|cmd|msi|vbs|scr|tmp)$") {
-                        $sizeKb = [math]::Round($f.Length / 1KB, 1)
-                        $dropNote = "$($f.Name) ($sizeKb KB) created in $($f.DirectoryName) at $(Get-Date -Format 'HH:mm:ss')"
-                        [void]$script:SessionFileDrops.Add(@{
-                            name = $f.Name; path = $f.FullName; sizeKb = $sizeKb; time = (Get-Date -Format 'HH:mm:ss')
-                        })
-                        $dropPub = Get-PublisherInfo -ExePath $f.FullName
-                        Emit-ActivityEvent -Category "SECURITY" -Badge "FILE DROPPED" `
-                            -Title "New $($f.Extension) file created in $(Split-Path $dir -Leaf): $($f.Name)" `
-                            -Subtitle "A background process or download wrote an executable/script file ($sizeKb KB)" `
-                            -Details "Path: $($f.FullName) | Size: $sizeKb KB" `
-                            -Severity "Warning" `
-                            -ProcessPath $f.FullName -Publisher $dropPub.Publisher -IsSigned $dropPub.Signed
+        if ($Settings.LogFileDrops) {
+            foreach ($dir in $WatchDirs) {
+                foreach ($f in (Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue)) {
+                    if (-not $SeenFiles.ContainsKey($f.FullName)) {
+                        $SeenFiles[$f.FullName] = $true
+                        if ($f.Extension -match "^\.(exe|dll|ps1|bat|cmd|msi|vbs|scr|tmp)$") {
+                            $sizeKb = [math]::Round($f.Length / 1KB, 1)
+                            [void]$script:SessionFileDrops.Add(@{
+                                name = $f.Name; path = $f.FullName; sizeKb = $sizeKb; time = (Get-Date -Format 'HH:mm:ss')
+                            })
+                            $dropPub = Get-PublisherInfo -ExePath $f.FullName
+                            Emit-ActivityEvent -Category "SECURITY" -Badge "FILE DROPPED" `
+                                -Title "New $($f.Extension) file created in $(Split-Path $dir -Leaf): $($f.Name)" `
+                                -Subtitle "A background process or download wrote an executable/script file ($sizeKb KB)" `
+                                -Details "Path: $($f.FullName) | Size: $sizeKb KB" `
+                                -Severity "Warning" `
+                                -ProcessPath $f.FullName -Publisher $dropPub.Publisher -IsSigned $dropPub.Signed
+                        }
                     }
                 }
             }
         }
 
-        foreach ($rk in @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce")) {
-            if (Test-Path $rk) {
-                $Props = Get-ItemProperty -Path $rk
-                foreach ($p in $Props.PSObject.Properties) {
-                    if ($p.Name -notlike "PS*") {
-                        $sKey = "$rk|$($p.Name)"
-                        $val = [string]$p.Value
-                        if (-not $StartupSnapshot.ContainsKey($sKey)) {
-                            $StartupSnapshot[$sKey] = $val
-                            Emit-ActivityEvent -Category "SECURITY" -Badge "STARTUP MOD" `
-                                -Title "New Windows Startup entry added: '$($p.Name)'" `
-                                -Subtitle "A program registered itself to auto-start at Windows sign-in" `
-                                -Details "Registry: $rk\$($p.Name) = $val" `
-                                -Severity "Warning" `
-                                -CommandLine $val
+        if ($Settings.LogStartupChanges) {
+            foreach ($rk in @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce")) {
+                if (Test-Path $rk) {
+                    $Props = Get-ItemProperty -Path $rk
+                    foreach ($p in $Props.PSObject.Properties) {
+                        if ($p.Name -notlike "PS*") {
+                            $sKey = "$rk|$($p.Name)"
+                            $val = [string]$p.Value
+                            if (-not $StartupSnapshot.ContainsKey($sKey)) {
+                                $StartupSnapshot[$sKey] = $val
+                                Emit-ActivityEvent -Category "SECURITY" -Badge "STARTUP MOD" `
+                                    -Title "New Windows Startup entry added: '$($p.Name)'" `
+                                    -Subtitle "A program registered itself to auto-start at Windows sign-in" `
+                                    -Details "Registry: $rk\$($p.Name) = $val" `
+                                    -Severity "Warning" `
+                                    -CommandLine $val
+                            }
                         }
                     }
                 }
@@ -1168,7 +1206,7 @@ while ($true) {
 
     # --- G. Scheduled Tasks Check & Full Snapshot Refresh every 8 cycles (~7.2s) or on demand ---
     if ($ForceSnapshot -or ($LoopCounter % 8 -eq 0)) {
-        if ($Settings.DeepBackgroundMode) {
+        if ($Settings.DeepBackgroundMode -and $Settings.LogScheduledTasks) {
             $AllTasks = @(Get-ScheduledTask)
             foreach ($t in $AllTasks) {
                 $tKey = "$($t.TaskPath)$($t.TaskName)"

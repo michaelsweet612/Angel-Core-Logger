@@ -68,8 +68,7 @@ namespace AngelSystemLoggerPro
 
         private int _cntAll = 0;
         private int _cntHidden = 0;
-        private int _cntNetwork = 0;
-        private int _cntDns = 0;
+        private int _cntNetworkDns = 0;
         private int _cntAppWin = 0;
         private int _cntPrivacySys = 0;
 
@@ -83,8 +82,8 @@ namespace AngelSystemLoggerPro
         private Button _navActivityBtn, _navHiddenBtn, _navNetworkBtn, _navStartupBtn;
         private Grid _viewActivity, _viewHidden, _viewNetwork, _viewStartup;
 
-        private Border _statAllCard, _statHiddenCard, _statNetCard, _statDnsCard, _statAppCard, _statPrivCard;
-        private TextBlock _statAllText, _statHiddenText, _statNetText, _statDnsText, _statAppText, _statPrivText;
+        private Border _statAllCard, _statHiddenCard, _statNetCard, _statAppCard, _statPrivCard;
+        private TextBlock _statAllText, _statHiddenText, _statNetText, _statAppText, _statPrivText;
 
         private TextBox _searchBox;
         private TextBlock _searchWatermark;
@@ -92,22 +91,6 @@ namespace AngelSystemLoggerPro
 
         private Border _emptyStatePanel;
         private ListBox _eventsListBox;
-
-        // Inspector controls (Activity Tab)
-        private StackPanel _inspectorEmptyHint;
-        private ScrollViewer _inspectorDetailScroll;
-        private Border _inspBadgePill;
-        private TextBlock _inspBadgeText;
-        private TextBlock _inspTimeText;
-        private TextBlock _inspTrustText;
-        private TextBlock _inspTitleText;
-        private TextBlock _inspSubtitleText;
-        private TextBlock _inspParentText;
-        private TextBlock _inspPathText;
-        private TextBlock _inspEndpointText;
-        private TextBox _inspCmdBox;
-        private Button _inspOpenLocBtn, _inspMuteBtn, _inspKillBtn;
-        private ActivityEventItem _selectedEvent;
 
         // Hidden Background tab controls
         private TextBlock _hiddenSummaryText;
@@ -141,7 +124,7 @@ namespace AngelSystemLoggerPro
             _exeDir = Path.GetDirectoryName(exePath) ?? AppDomain.CurrentDomain.BaseDirectory;
             _settings = settings;
 
-            this.Title = "Angel Core Logger v3.0";
+            this.Title = "Angel Core Logger v" + UpdateService.CurrentVersion;
             Rect workArea = SystemParameters.WorkArea;
             double targetW = Math.Min(1180, Math.Max(780, workArea.Width - 60));
             double targetH = Math.Min(644, Math.Max(480, workArea.Height - 28));
@@ -156,6 +139,7 @@ namespace AngelSystemLoggerPro
             this.ResizeMode = ResizeMode.CanResize;
             this.Background = ProcessActionHelper.MakeFrozenBrush("#18181B");
             this.FontFamily = new FontFamily("Segoe UI");
+            this.Topmost = _settings.AlwaysOnTop;
 
             InitializeWindowLayout();
             SetupCollectionViews();
@@ -180,6 +164,17 @@ namespace AngelSystemLoggerPro
                 this.ShowInTaskbar = false;
                 this.WindowState = WindowState.Minimized;
                 this.Hide();
+            }
+
+            if (string.IsNullOrEmpty(previewOutPath) && _settings.AutoCheckUpdates)
+            {
+                DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+                updateTimer.Tick += (s, e) =>
+                {
+                    updateTimer.Stop();
+                    CheckForUpdates(false);
+                };
+                updateTimer.Start();
             }
 
             if (!string.IsNullOrEmpty(previewOutPath))
@@ -214,11 +209,6 @@ namespace AngelSystemLoggerPro
                         else
                         {
                             SwitchMainTab("ACTIVITY");
-                            if (_eventsListBox.Items.Count > 0)
-                            {
-                                _eventsListBox.SelectedIndex = 0;
-                                PopulateEventInspector(_eventsListBox.SelectedItem as ActivityEventItem);
-                            }
                         }
 
                         FrameworkElement content = this.Content as FrameworkElement;
@@ -545,7 +535,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.0.2' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.1.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -600,12 +590,13 @@ namespace AngelSystemLoggerPro
                         </StackPanel>
                     </Border>
 
+                    <Button x:Name='ExportPdfTopBtn' Style='{StaticResource DarkPillBtn}' Content='Export PDF' Margin='0,0,7,0' ToolTip='Save current dark-themed activity &amp; system snapshot as PDF'/>
                     <Button x:Name='DeepScanBtn' Style='{StaticResource GoldActionBtn}' Content='+ Deep Scan' ToolTip='Force immediate PowerShell Deep X-Ray scan of hidden processes, sockets, privacy &amp; tasks'/>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- 3. TELEMETRY SCHEMATIC & 6 CLICKABLE FILTER CARDS -->
+        <!-- 3. TELEMETRY SCHEMATIC & 5 CLICKABLE FILTER CARDS -->
         <Border Grid.Row='2' Background='#1B1B20' BorderBrush='#27272E' BorderThickness='0,0,0,1' Padding='14,9'>
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -632,7 +623,7 @@ namespace AngelSystemLoggerPro
                     <TextBlock Text='PS ENGINE' FontSize='8.5' FontWeight='Bold' FontFamily='Consolas' Foreground='#A1A1AA' Canvas.Left='120' Canvas.Top='6'/>
                 </Canvas>
 
-                <UniformGrid Grid.Column='1' Columns='6' VerticalAlignment='Center'>
+                <UniformGrid Grid.Column='1' Columns='5' VerticalAlignment='Center'>
                     <Border x:Name='StatAllCard' Background='#23232A' BorderBrush='#D5A449' BorderThickness='1.5' CornerRadius='7' Padding='10,6' Margin='3,0' Cursor='Hand' ToolTip='Show all captured activity'>
                         <StackPanel>
                             <TextBlock Text='ALL EVENTS' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -645,16 +636,10 @@ namespace AngelSystemLoggerPro
                             <TextBlock x:Name='StatHiddenText' Text='0' FontSize='17' FontWeight='Bold' Foreground='#FBBF24'/>
                         </StackPanel>
                     </Border>
-                    <Border x:Name='StatNetCard' Background='#222227' BorderBrush='#1E3A34' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='3,0' Cursor='Hand' ToolTip='Filter: External network sockets &amp; open listening ports'>
+                    <Border x:Name='StatNetCard' Background='#222227' BorderBrush='#1E3A34' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='3,0' Cursor='Hand' ToolTip='Filter: External network sockets, listening ports, DNS lookups &amp; telemetry domains'>
                         <StackPanel>
-                            <TextBlock Text='NETWORK' FontSize='9.5' FontWeight='Bold' Foreground='#34D399'/>
+                            <TextBlock Text='NETWORK &amp; DNS' FontSize='9.5' FontWeight='Bold' Foreground='#34D399'/>
                             <TextBlock x:Name='StatNetText' Text='0' FontSize='17' FontWeight='Bold' Foreground='#34D399'/>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name='StatDnsCard' Background='#222227' BorderBrush='#382640' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='3,0' Cursor='Hand' ToolTip='Filter: DNS lookups &amp; telemetry domains'>
-                        <StackPanel>
-                            <TextBlock Text='DNS &amp; WEB' FontSize='9.5' FontWeight='Bold' Foreground='#C084FC'/>
-                            <TextBlock x:Name='StatDnsText' Text='0' FontSize='17' FontWeight='Bold' Foreground='#C084FC'/>
                         </StackPanel>
                     </Border>
                     <Border x:Name='StatAppCard' Background='#222227' BorderBrush='#23354D' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='3,0' Cursor='Hand' ToolTip='Filter: Visible apps &amp; active window/tab changes'>
@@ -675,156 +660,79 @@ namespace AngelSystemLoggerPro
 
         <!-- 4. MAIN WORKSPACE (4 VIEWS) -->
         <Grid Grid.Row='3' Background='#18181B'>
-            <!-- VIEW 1: LIVE ACTIVITY STREAM + RIGHT DETAIL INSPECTOR -->
+            <!-- VIEW 1: FULL-WIDTH LIVE ACTIVITY STREAM (CLICK ANY CARD TO OPEN POPUP EVENT INSPECTOR) -->
             <Grid x:Name='ViewActivity' Visibility='Visible'>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width='*' MinWidth='420'/>
-                    <ColumnDefinition Width='4'/>
-                    <ColumnDefinition Width='335' MinWidth='270' MaxWidth='480'/>
-                </Grid.ColumnDefinitions>
-
-                <Grid Grid.Column='0'>
-                    <Border x:Name='EmptyStatePanel' Visibility='Visible' HorizontalAlignment='Center' VerticalAlignment='Center' Padding='24'>
-                        <StackPanel HorizontalAlignment='Center'>
-                            <TextBlock Text='Monitoring computer activity locally...' FontSize='16' FontWeight='SemiBold' Foreground='#F4F4F5' HorizontalAlignment='Center'/>
-                            <TextBlock Text='New app launches, hidden background processes, network sockets, Mic/Webcam access &amp; tasks appear here in real time.'
-                                       FontSize='12.5' Foreground='#71717A' HorizontalAlignment='Center' TextWrapping='Wrap' TextAlignment='Center' MaxWidth='460' Margin='0,8,0,0'/>
-                        </StackPanel>
-                    </Border>
-
-                    <ListBox x:Name='EventsListBox' Background='Transparent' BorderThickness='0'
-                             ScrollViewer.HorizontalScrollBarVisibility='Disabled'
-                             VirtualizingStackPanel.IsVirtualizing='True'
-                             VirtualizingStackPanel.VirtualizationMode='Recycling'
-                             Padding='12,10'>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType='ListBoxItem'>
-                                <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
-                                <Setter Property='Padding' Value='0'/>
-                                <Setter Property='Margin' Value='0,0,0,6'/>
-                                <Setter Property='Background' Value='Transparent'/>
-                                <Setter Property='Template'>
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType='ListBoxItem'>
-                                            <Border x:Name='CardBd' CornerRadius='8' Background='#202025' BorderBrush='#2A2A33' BorderThickness='1' Padding='12,9' Cursor='Hand'>
-                                                <ContentPresenter/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property='IsMouseOver' Value='True'>
-                                                    <Setter TargetName='CardBd' Property='Background' Value='#25252C'/>
-                                                    <Setter TargetName='CardBd' Property='BorderBrush' Value='#3D3D4A'/>
-                                                </Trigger>
-                                                <Trigger Property='IsSelected' Value='True'>
-                                                    <Setter TargetName='CardBd' Property='Background' Value='#262630'/>
-                                                    <Setter TargetName='CardBd' Property='BorderBrush' Value='#D5A449'/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width='128'/>
-                                        <ColumnDefinition Width='*'/>
-                                        <ColumnDefinition Width='68'/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column='0' VerticalAlignment='Top'>
-                                        <Border Background='{Binding BadgeBackground}' CornerRadius='5' Padding='7,3.5' HorizontalAlignment='Left'>
-                                            <StackPanel Orientation='Horizontal'>
-                                                <Ellipse Width='6' Height='6' Fill='{Binding DotBrush}' Margin='0,0,5,0' VerticalAlignment='Center'/>
-                                                <TextBlock Text='{Binding Badge}' Foreground='{Binding BadgeForeground}' FontSize='10' FontWeight='Bold' FontFamily='Consolas'/>
-                                            </StackPanel>
-                                        </Border>
-                                        <TextBlock Text='{Binding TrustText}' Foreground='{Binding TrustBrush}' FontSize='10' Margin='1,4,0,0' TextTrimming='CharacterEllipsis'/>
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Column='1' Margin='8,0,10,0'>
-                                        <TextBlock Text='{Binding Title}' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold' TextWrapping='Wrap'/>
-                                        <TextBlock Text='{Binding Subtitle}' Foreground='#A1A1AA' FontSize='11.5' Margin='0,2.5,0,0' TextWrapping='Wrap'/>
-                                        <TextBlock Text='{Binding Details}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
-                                    </StackPanel>
-
-                                    <TextBlock Grid.Column='2' Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right' VerticalAlignment='Top'/>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-
-                <GridSplitter Grid.Column='1' HorizontalAlignment='Stretch' Background='#24242B' Cursor='SizeWE'/>
-
-                <!-- RIGHT EVENT INSPECTOR PANEL -->
-                <Border Grid.Column='2' Background='#1B1B20' BorderBrush='#27272E' BorderThickness='1,0,0,0' Padding='14'>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height='Auto'/>
-                            <RowDefinition Height='*'/>
-                        </Grid.RowDefinitions>
-
-                        <Border Grid.Row='0' BorderBrush='#282832' BorderThickness='0,0,0,1' Padding='0,0,0,8' Margin='0,0,0,10'>
-                            <Grid>
-                                <TextBlock Text='EVENT INSPECTOR' FontSize='10' FontWeight='Bold' FontFamily='Consolas' Foreground='#A1A1AA' VerticalAlignment='Center'/>
-                                <TextBlock Text='X-RAY DETAILS' FontSize='9.5' FontFamily='Consolas' Foreground='#D5A449' HorizontalAlignment='Right' VerticalAlignment='Center'/>
-                            </Grid>
-                        </Border>
-
-                        <StackPanel x:Name='InspectorEmptyHint' Grid.Row='1' VerticalAlignment='Center' HorizontalAlignment='Center'>
-                            <TextBlock Text='Select an Activity Card' Foreground='#E4E4E7' FontSize='14' FontWeight='SemiBold' HorizontalAlignment='Center'/>
-                            <TextBlock Text='Click any event on the left to inspect its digital signature, parent process tree, decoded command line, and quick actions.'
-                                       Foreground='#71717A' FontSize='12' TextWrapping='Wrap' TextAlignment='Center' Margin='8,8,8,0'/>
-                        </StackPanel>
-
-                        <ScrollViewer x:Name='InspectorDetailScroll' Grid.Row='1' Visibility='Collapsed'
-                                      VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled'>
-                            <StackPanel>
-                                <Grid Margin='0,0,0,10'>
-                                    <Border x:Name='InspBadgePill' Background='#2A2A32' CornerRadius='5' Padding='8,4' HorizontalAlignment='Left'>
-                                        <TextBlock x:Name='InspBadgeText' Text='EVENT' FontSize='10.5' FontWeight='Bold' FontFamily='Consolas' Foreground='#F4F4F5'/>
-                                    </Border>
-                                    <TextBlock x:Name='InspTimeText' Text='00:00:00' FontSize='11' FontFamily='Consolas' Foreground='#71717A' HorizontalAlignment='Right' VerticalAlignment='Center'/>
-                                </Grid>
-
-                                <TextBlock x:Name='InspTrustText' Text='✓ Publisher' FontSize='11.5' FontWeight='SemiBold' Foreground='#34D399' Margin='0,0,0,8'/>
-                                <TextBlock x:Name='InspTitleText' Text='' FontSize='14' FontWeight='SemiBold' Foreground='#F4F4F5' TextWrapping='Wrap' Margin='0,0,0,6'/>
-                                <TextBlock x:Name='InspSubtitleText' Text='' FontSize='12' Foreground='#A1A1AA' TextWrapping='Wrap' Margin='0,0,0,12'/>
-
-                                <TextBlock Text='PARENT &amp; PROCESS CHAIN' FontSize='9.5' FontWeight='Bold' Foreground='#D5A449' Margin='0,0,0,3'/>
-                                <Border Background='#141418' BorderBrush='#282830' BorderThickness='1' CornerRadius='6' Padding='9,7' Margin='0,0,0,10'>
-                                    <TextBlock x:Name='InspParentText' Text='—' FontSize='11' FontFamily='Consolas' Foreground='#D4D4D8' TextWrapping='Wrap'/>
-                                </Border>
-
-                                <TextBlock Text='EXECUTABLE / FILE PATH' FontSize='9.5' FontWeight='Bold' Foreground='#D5A449' Margin='0,0,0,3'/>
-                                <Border Background='#141418' BorderBrush='#282830' BorderThickness='1' CornerRadius='6' Padding='9,7' Margin='0,0,0,10'>
-                                    <TextBlock x:Name='InspPathText' Text='—' FontSize='11' FontFamily='Consolas' Foreground='#D4D4D8' TextWrapping='Wrap'/>
-                                </Border>
-
-                                <TextBlock Text='NETWORK ENDPOINT / HOST' FontSize='9.5' FontWeight='Bold' Foreground='#D5A449' Margin='0,0,0,3'/>
-                                <Border Background='#141418' BorderBrush='#282830' BorderThickness='1' CornerRadius='6' Padding='9,7' Margin='0,0,0,10'>
-                                    <TextBlock x:Name='InspEndpointText' Text='—' FontSize='11' FontFamily='Consolas' Foreground='#34D399' TextWrapping='Wrap'/>
-                                </Border>
-
-                                <TextBlock Text='COMMAND LINE / DECODED SCRIPT' FontSize='9.5' FontWeight='Bold' Foreground='#D5A449' Margin='0,0,0,3'/>
-                                <Border Background='#141418' BorderBrush='#282830' BorderThickness='1' CornerRadius='6' Padding='8,6' Margin='0,0,0,12'>
-                                    <TextBox x:Name='InspCmdBox' Text='—' IsReadOnly='True' TextWrapping='Wrap' Background='Transparent'
-                                             Foreground='#E4E4E7' BorderThickness='0' FontSize='11' FontFamily='Consolas' MaxHeight='120' VerticalScrollBarVisibility='Auto'/>
-                                </Border>
-
-                                <TextBlock Text='QUICK ACTIONS' FontSize='9.5' FontWeight='Bold' Foreground='#D5A449' Margin='0,0,0,6'/>
-                                <UniformGrid Columns='2'>
-                                    <Button x:Name='InspOpenLocBtn' Style='{StaticResource DarkPillBtn}' Content='Open File Folder' Margin='0,0,4,6'/>
-                                    <Button x:Name='InspCopyBtn' Style='{StaticResource DarkPillBtn}' Content='Copy Report' Margin='4,0,0,6'/>
-                                    <Button x:Name='InspMuteBtn' Style='{StaticResource DarkPillBtn}' Content='Mute Process' Margin='0,0,4,0'/>
-                                    <Button x:Name='InspKillBtn' Style='{StaticResource DarkPillBtn}' Content='End Process' Foreground='#F87171' Margin='4,0,0,0'/>
-                                </UniformGrid>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Grid>
+                <Border x:Name='EmptyStatePanel' Visibility='Visible' HorizontalAlignment='Center' VerticalAlignment='Center' Padding='24'>
+                    <StackPanel HorizontalAlignment='Center'>
+                        <TextBlock Text='Monitoring computer activity locally...' FontSize='16' FontWeight='SemiBold' Foreground='#F4F4F5' HorizontalAlignment='Center'/>
+                        <TextBlock Text='New app launches, hidden background processes, network sockets, DNS lookups, Mic/Webcam access &amp; tasks appear here in real time. Click any card to inspect full X-Ray details.'
+                                   FontSize='12.5' Foreground='#71717A' HorizontalAlignment='Center' TextWrapping='Wrap' TextAlignment='Center' MaxWidth='520' Margin='0,8,0,0'/>
+                    </StackPanel>
                 </Border>
+
+                <ListBox x:Name='EventsListBox' Background='Transparent' BorderThickness='0'
+                         ScrollViewer.HorizontalScrollBarVisibility='Disabled'
+                         VirtualizingStackPanel.IsVirtualizing='True'
+                         VirtualizingStackPanel.VirtualizationMode='Recycling'
+                         Padding='14,10'>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType='ListBoxItem'>
+                            <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+                            <Setter Property='Padding' Value='0'/>
+                            <Setter Property='Margin' Value='0,0,0,6'/>
+                            <Setter Property='Background' Value='Transparent'/>
+                            <Setter Property='Template'>
+                                <Setter.Value>
+                                    <ControlTemplate TargetType='ListBoxItem'>
+                                        <Border x:Name='CardBd' CornerRadius='8' Background='#202025' BorderBrush='#2A2A33' BorderThickness='1' Padding='12,9' Cursor='Hand'
+                                                ToolTip='Click to open Event Inspector popup'>
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property='IsMouseOver' Value='True'>
+                                                <Setter TargetName='CardBd' Property='Background' Value='#25252C'/>
+                                                <Setter TargetName='CardBd' Property='BorderBrush' Value='#D5A449'/>
+                                            </Trigger>
+                                            <Trigger Property='IsSelected' Value='True'>
+                                                <Setter TargetName='CardBd' Property='Background' Value='#262630'/>
+                                                <Setter TargetName='CardBd' Property='BorderBrush' Value='#D5A449'/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='136'/>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='76'/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column='0' VerticalAlignment='Top'>
+                                    <Border Background='{Binding BadgeBackground}' CornerRadius='5' Padding='7,3.5' HorizontalAlignment='Left'>
+                                        <StackPanel Orientation='Horizontal'>
+                                            <Ellipse Width='6' Height='6' Fill='{Binding DotBrush}' Margin='0,0,5,0' VerticalAlignment='Center'/>
+                                            <TextBlock Text='{Binding Badge}' Foreground='{Binding BadgeForeground}' FontSize='10' FontWeight='Bold' FontFamily='Consolas'/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text='{Binding TrustText}' Foreground='{Binding TrustBrush}' FontSize='10' Margin='1,4,0,0' TextTrimming='CharacterEllipsis'/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column='1' Margin='8,0,12,0'>
+                                    <TextBlock Text='{Binding Title}' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold' TextWrapping='Wrap'/>
+                                    <TextBlock Text='{Binding Subtitle}' Foreground='#A1A1AA' FontSize='11.5' Margin='0,2.5,0,0' TextWrapping='Wrap'/>
+                                    <TextBlock Text='{Binding Details}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Column='2' Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right' VerticalAlignment='Top'/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </Grid>
 
             <!-- VIEW 2: HIDDEN BACKGROUND PROCESSES X-RAY -->
@@ -1244,64 +1152,56 @@ namespace AngelSystemLoggerPro
             };
             _searchClearBtn.Click += (s, e) => { _searchBox.Text = ""; };
 
+            ((Button)root.FindName("ExportPdfTopBtn")).Click += (s, e) => ExportFullPdfReport();
             ((Button)root.FindName("DeepScanBtn")).Click += (s, e) => TriggerDeepScan();
 
-            // Clickable Stat Filter Cards
+            // Clickable Stat Filter Cards (5 combined cards)
             _statAllCard = (Border)root.FindName("StatAllCard");
             _statHiddenCard = (Border)root.FindName("StatHiddenCard");
             _statNetCard = (Border)root.FindName("StatNetCard");
-            _statDnsCard = (Border)root.FindName("StatDnsCard");
             _statAppCard = (Border)root.FindName("StatAppCard");
             _statPrivCard = (Border)root.FindName("StatPrivCard");
 
             _statAllText = (TextBlock)root.FindName("StatAllText");
             _statHiddenText = (TextBlock)root.FindName("StatHiddenText");
             _statNetText = (TextBlock)root.FindName("StatNetText");
-            _statDnsText = (TextBlock)root.FindName("StatDnsText");
             _statAppText = (TextBlock)root.FindName("StatAppText");
             _statPrivText = (TextBlock)root.FindName("StatPrivText");
 
             _statAllCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("ALL");
             _statHiddenCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("HIDDEN");
-            _statNetCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("NETWORK");
-            _statDnsCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("DNS");
+            _statNetCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("NETWORK_DNS");
             _statAppCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("APP_WIN");
             _statPrivCard.MouseLeftButtonUp += (s, e) => SelectCategoryFilter("PRIV_SYS");
 
-            // Activity Feed & Inspector
+            // Activity Feed (click any card to open dedicated Event Inspector popup window)
             _emptyStatePanel = (Border)root.FindName("EmptyStatePanel");
             _eventsListBox = (ListBox)root.FindName("EventsListBox");
-            _inspectorEmptyHint = (StackPanel)root.FindName("InspectorEmptyHint");
-            _inspectorDetailScroll = (ScrollViewer)root.FindName("InspectorDetailScroll");
-            _inspBadgePill = (Border)root.FindName("InspBadgePill");
-            _inspBadgeText = (TextBlock)root.FindName("InspBadgeText");
-            _inspTimeText = (TextBlock)root.FindName("InspTimeText");
-            _inspTrustText = (TextBlock)root.FindName("InspTrustText");
-            _inspTitleText = (TextBlock)root.FindName("InspTitleText");
-            _inspSubtitleText = (TextBlock)root.FindName("InspSubtitleText");
-            _inspParentText = (TextBlock)root.FindName("InspParentText");
-            _inspPathText = (TextBlock)root.FindName("InspPathText");
-            _inspEndpointText = (TextBlock)root.FindName("InspEndpointText");
-            _inspCmdBox = (TextBox)root.FindName("InspCmdBox");
-            _inspOpenLocBtn = (Button)root.FindName("InspOpenLocBtn");
-            _inspMuteBtn = (Button)root.FindName("InspMuteBtn");
-            _inspKillBtn = (Button)root.FindName("InspKillBtn");
 
-            _eventsListBox.SelectionChanged += (s, e) => PopulateEventInspector(_eventsListBox.SelectedItem as ActivityEventItem);
-            _inspOpenLocBtn.Click += (s, e) =>
+            _eventsListBox.PreviewMouseLeftButtonUp += (s, e) =>
             {
-                if (_selectedEvent != null) ProcessActionHelper.OpenFileLocation(_selectedEvent.ProcessPath);
+                DependencyObject dep = e.OriginalSource as DependencyObject;
+                while (dep != null && !(dep is ListBoxItem))
+                {
+                    dep = VisualTreeHelper.GetParent(dep);
+                }
+                ListBoxItem lbi = dep as ListBoxItem;
+                if (lbi != null)
+                {
+                    ActivityEventItem clickedItem = lbi.DataContext as ActivityEventItem;
+                    if (clickedItem != null)
+                    {
+                        OpenEventInspectorDialog(clickedItem);
+                    }
+                }
             };
-            ((Button)root.FindName("InspCopyBtn")).Click += (s, e) => CopySelectedEventReport();
-            _inspMuteBtn.Click += (s, e) =>
+            _eventsListBox.KeyDown += (s, e) =>
             {
-                if (_selectedEvent != null && !string.IsNullOrEmpty(_selectedEvent.ProcessName))
-                    MuteProcess(_selectedEvent.ProcessName);
-            };
-            _inspKillBtn.Click += (s, e) =>
-            {
-                if (_selectedEvent != null && _selectedEvent.Pid > 0)
-                    ProcessActionHelper.TryKillProcess(_selectedEvent.Pid, _selectedEvent.ProcessName, this);
+                if (e.Key == Key.Enter)
+                {
+                    ActivityEventItem sel = _eventsListBox.SelectedItem as ActivityEventItem;
+                    if (sel != null) OpenEventInspectorDialog(sel);
+                }
             };
 
             // Hidden Background view
@@ -1388,11 +1288,7 @@ namespace AngelSystemLoggerPro
             {
                 _settings.MaskIp = (_ipMaskToggle.IsChecked == true);
                 _settings.Save();
-                foreach (ActivityEventItem item in _allEvents) item.MaskIp = _settings.MaskIp;
-                foreach (HiddenProcessItem hp in _hiddenProcesses) hp.MaskIp = _settings.MaskIp;
-                foreach (NetworkConnectionItem nc in _connections) nc.MaskIp = _settings.MaskIp;
-                foreach (ListeningPortItem lp in _listeningPorts) lp.MaskIp = _settings.MaskIp;
-                if (_selectedEvent != null) PopulateEventInspector(_selectedEvent);
+                ApplyIpMaskToCollections();
             };
 
             _deepBgToggle.Click += (s, e) =>
@@ -1415,6 +1311,14 @@ namespace AngelSystemLoggerPro
 
             _liveModeBtn.Click += (s, e) => SetPauseState(false);
             _pauseModeBtn.Click += (s, e) => SetPauseState(true);
+        }
+
+        private void ApplyIpMaskToCollections()
+        {
+            foreach (ActivityEventItem item in _allEvents) item.MaskIp = _settings.MaskIp;
+            foreach (HiddenProcessItem hp in _hiddenProcesses) hp.MaskIp = _settings.MaskIp;
+            foreach (NetworkConnectionItem nc in _connections) nc.MaskIp = _settings.MaskIp;
+            foreach (ListeningPortItem lp in _listeningPorts) lp.MaskIp = _settings.MaskIp;
         }
 
         private void SwitchMainTab(string tab)
@@ -1468,8 +1372,7 @@ namespace AngelSystemLoggerPro
 
             SetCardHighlight(_statAllCard, cat == "ALL", "#D5A449", "#2E2E36");
             SetCardHighlight(_statHiddenCard, cat == "HIDDEN", "#FBBF24", "#382E1E");
-            SetCardHighlight(_statNetCard, cat == "NETWORK", "#34D399", "#1E3A34");
-            SetCardHighlight(_statDnsCard, cat == "DNS", "#C084FC", "#382640");
+            SetCardHighlight(_statNetCard, cat == "NETWORK_DNS", "#34D399", "#1E3A34");
             SetCardHighlight(_statAppCard, cat == "APP_WIN", "#60A5FA", "#23354D");
             SetCardHighlight(_statPrivCard, cat == "PRIV_SYS", "#F87171", "#3D262A");
 
@@ -1552,8 +1455,7 @@ namespace AngelSystemLoggerPro
             if (_selectedCategory != "ALL")
             {
                 if (_selectedCategory == "HIDDEN" && item.Category != "HIDDEN") return false;
-                if (_selectedCategory == "NETWORK" && item.Category != "NETWORK") return false;
-                if (_selectedCategory == "DNS" && item.Category != "DNS") return false;
+                if (_selectedCategory == "NETWORK_DNS" && item.Category != "NETWORK" && item.Category != "DNS") return false;
                 if (_selectedCategory == "APP_WIN" && item.Category != "APP" && item.Category != "WINDOW") return false;
                 if (_selectedCategory == "PRIV_SYS" && item.Category != "PRIVACY" && item.Category != "TASK" &&
                     item.Category != "SERVICE" && item.Category != "SECURITY" && item.Category != "SYSTEM")
@@ -1600,76 +1502,15 @@ namespace AngelSystemLoggerPro
             return MatchesSearch(item.Kind, item.Name, item.Command, item.Publisher, item.Description);
         }
 
-        private void PopulateEventInspector(ActivityEventItem item)
+        private void OpenEventInspectorDialog(ActivityEventItem item)
         {
-            _selectedEvent = item;
-            if (item == null)
-            {
-                _inspectorEmptyHint.Visibility = Visibility.Visible;
-                _inspectorDetailScroll.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            _inspectorEmptyHint.Visibility = Visibility.Collapsed;
-            _inspectorDetailScroll.Visibility = Visibility.Visible;
-
-            _inspBadgePill.Background = item.BadgeBackground;
-            _inspBadgeText.Text = item.Badge;
-            _inspBadgeText.Foreground = item.BadgeForeground;
-            _inspTimeText.Text = item.FullTime;
-
-            _inspTrustText.Text = string.IsNullOrEmpty(item.TrustText) ? "System Telemetry Event" : item.TrustText;
-            _inspTrustText.Foreground = item.TrustBrush ?? ProcessActionHelper.MakeFrozenBrush("#A1A1AA");
-
-            _inspTitleText.Text = item.Title;
-            _inspSubtitleText.Text = item.Subtitle;
-            _inspParentText.Text = string.IsNullOrEmpty(item.ParentChain) ? (item.Pid > 0 ? string.Format("PID {0}", item.Pid) : "N/A") : item.ParentChain;
-            _inspPathText.Text = string.IsNullOrEmpty(item.ProcessPath) ? "Protected / Not Applicable" : item.ProcessPath;
-            _inspEndpointText.Text = string.IsNullOrEmpty(item.EndpointDisplay) ? "No external network endpoint" : item.EndpointDisplay;
-            _inspCmdBox.Text = string.IsNullOrEmpty(item.CommandLine) ? item.Details : item.CommandLine;
-
-            bool hasPath = !string.IsNullOrEmpty(item.ProcessPath);
-            bool canMute = !string.IsNullOrEmpty(item.ProcessName) &&
-                           !item.ProcessName.StartsWith("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase);
-            bool canKill = item.Pid > 4 && canMute && item.Badge != "BG EXIT" && item.Badge != "APP CLOSED";
-
-            if (_inspOpenLocBtn != null)
-            {
-                _inspOpenLocBtn.IsEnabled = hasPath;
-                _inspOpenLocBtn.Opacity = hasPath ? 1.0 : 0.42;
-            }
-            if (_inspMuteBtn != null)
-            {
-                _inspMuteBtn.IsEnabled = canMute;
-                _inspMuteBtn.Opacity = canMute ? 1.0 : 0.42;
-            }
-            if (_inspKillBtn != null)
-            {
-                _inspKillBtn.IsEnabled = canKill;
-                _inspKillBtn.Opacity = canKill ? 1.0 : 0.42;
-            }
-        }
-
-        private void CopySelectedEventReport()
-        {
-            if (_selectedEvent == null) return;
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("Angel Core Logger - Event Report");
-            sb.AppendLine("Time: " + _selectedEvent.FullTime);
-            sb.AppendLine("Badge: " + _selectedEvent.Badge);
-            sb.AppendLine("Title: " + _selectedEvent.Title);
-            sb.AppendLine("Explanation: " + _selectedEvent.Subtitle);
-            if (!string.IsNullOrEmpty(_selectedEvent.Publisher))
-                sb.AppendLine("Publisher: " + _selectedEvent.TrustText);
-            if (!string.IsNullOrEmpty(_selectedEvent.ParentChain))
-                sb.AppendLine("Process Tree: " + _selectedEvent.ParentChain);
-            if (!string.IsNullOrEmpty(_selectedEvent.ProcessPath))
-                sb.AppendLine("Executable: " + _selectedEvent.ProcessPath);
-            if (!string.IsNullOrEmpty(_selectedEvent.EndpointDisplay))
-                sb.AppendLine("Endpoint: " + _selectedEvent.EndpointDisplay);
-            if (!string.IsNullOrEmpty(_selectedEvent.CommandLine))
-                sb.AppendLine("Command Line: " + _selectedEvent.CommandLine);
-            Clipboard.SetText(sb.ToString());
+            if (item == null) return;
+            EventInspectorDialog dlg = new EventInspectorDialog(
+                this,
+                item,
+                procName => MuteProcess(procName),
+                ev => ExportSingleEventPdf(ev));
+            dlg.ShowDialog();
         }
 
         private void MuteProcess(string procName)
@@ -1711,9 +1552,8 @@ namespace AngelSystemLoggerPro
         private void ClearLiveFeed()
         {
             _allEvents.Clear();
-            _cntAll = _cntHidden = _cntNetwork = _cntDns = _cntAppWin = _cntPrivacySys = 0;
+            _cntAll = _cntHidden = _cntNetworkDns = _cntAppWin = _cntPrivacySys = 0;
             UpdateCountersUI();
-            PopulateEventInspector(null);
         }
 
         private void SetPauseState(bool paused)
@@ -1740,10 +1580,16 @@ namespace AngelSystemLoggerPro
             SettingsDialog dlg = new SettingsDialog(this, _settings, _exePath,
                 () =>
                 {
+                    this.Topmost = _settings.AlwaysOnTop;
+                    _ipMaskToggle.IsChecked = _settings.MaskIp;
+                    _deepBgToggle.IsChecked = _settings.DeepHiddenMode;
+                    _startupToggle.IsChecked = StartupManager.IsRegisteredInStartup();
+                    ApplyIpMaskToCollections();
                     UpdateSettingsButtonLabel();
                     if (_eventsView != null) _eventsView.Refresh();
                 },
                 () => ExportFullReport(),
+                () => ExportFullPdfReport(),
                 () =>
                 {
                     if (ProcessActionHelper.RestartAsAdministrator(_exePath))
@@ -1751,8 +1597,101 @@ namespace AngelSystemLoggerPro
                         _forceExit = true;
                         this.Close();
                     }
-                });
+                },
+                () => CheckForUpdates(true));
             dlg.ShowDialog();
+        }
+
+        private void CheckForUpdates(bool showIfUpToDate)
+        {
+            UpdateService.CheckForUpdatesAsync(info =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (info != null && info.IsUpdateAvailable)
+                    {
+                        UpdateDialog updDlg = new UpdateDialog(this, info, _exePath, () =>
+                        {
+                            _forceExit = true;
+                            this.Close();
+                        });
+                        updDlg.ShowDialog();
+                    }
+                    else if (showIfUpToDate)
+                    {
+                        if (info != null && !string.IsNullOrEmpty(info.ErrorMessage))
+                        {
+                            MessageBox.Show(this,
+                                "Could not check GitHub for updates right now:\n" + info.ErrorMessage,
+                                "Update Check", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        }
+                        else
+                        {
+                            MessageBox.Show(this,
+                                string.Format("You are running the latest version of Angel Core Logger (v{0}).", UpdateService.CurrentVersion),
+                                "Up to Date", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                    }
+                }));
+            });
+        }
+
+        private void ExportSingleEventPdf(ActivityEventItem ev)
+        {
+            if (ev == null) return;
+            try
+            {
+                Microsoft.Win32.SaveFileDialog sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Save Event X-Ray Report as PDF",
+                    Filter = "PDF Document (*.pdf)|*.pdf|All Files (*.*)|*.*",
+                    DefaultExt = ".pdf",
+                    FileName = string.Format("AngelCoreEvent_{0:yyyy-MM-dd_HHmmss}.pdf", DateTime.Now)
+                };
+                if (sfd.ShowDialog(this) != true) return;
+
+                PdfExporter.ExportSingleEvent(sfd.FileName, ev, UpdateService.CurrentVersion);
+                ProcessActionHelper.OpenFileLocation(sfd.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not export event PDF:\n" + ex.Message, "PDF Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ExportFullPdfReport()
+        {
+            try
+            {
+                Microsoft.Win32.SaveFileDialog sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Save Styled System Snapshot as PDF",
+                    Filter = "PDF Document (*.pdf)|*.pdf|All Files (*.*)|*.*",
+                    DefaultExt = ".pdf",
+                    FileName = string.Format("AngelCoreSnapshot_{0:yyyy-MM-dd_HHmmss}.pdf", DateTime.Now)
+                };
+                if (sfd.ShowDialog(this) != true) return;
+
+                PdfExporter.ExportFullSnapshot(
+                    sfd.FileName,
+                    UpdateService.CurrentVersion,
+                    _cntAll,
+                    _cntHidden,
+                    _cntNetworkDns,
+                    _cntAppWin,
+                    _cntPrivacySys,
+                    _totalHiddenProcessCount,
+                    _allEvents,
+                    _connections,
+                    _privacyItems,
+                    _settings.MaskIp);
+
+                ProcessActionHelper.OpenFileLocation(sfd.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not export PDF snapshot:\n" + ex.Message, "PDF Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void ExportFullReport()
@@ -1770,7 +1709,7 @@ namespace AngelSystemLoggerPro
                 string outFile = sfd.FileName;
                 StringBuilder sb = new StringBuilder();
                 sb.AppendLine("========================================================================");
-                sb.AppendLine("  ANGEL CORE LOGGER v3.0 - FULL LOCAL SYSTEM SNAPSHOT & EVENT REPORT");
+                sb.AppendLine("  ANGEL CORE LOGGER v" + UpdateService.CurrentVersion + " - FULL LOCAL SYSTEM SNAPSHOT & EVENT REPORT");
                 sb.AppendLine("  Generated: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 sb.AppendLine("========================================================================");
                 sb.AppendLine();
@@ -2031,7 +1970,8 @@ namespace AngelSystemLoggerPro
         private void InsertActivityItem(ActivityEventItem item)
         {
             _allEvents.Insert(0, item);
-            if (_allEvents.Count > 800)
+            int maxKeep = Math.Max(100, _settings.MaxEventsInMemory);
+            while (_allEvents.Count > maxKeep)
             {
                 _allEvents.RemoveAt(_allEvents.Count - 1);
             }
@@ -2040,25 +1980,20 @@ namespace AngelSystemLoggerPro
             switch (item.Category)
             {
                 case "HIDDEN": _cntHidden++; break;
-                case "NETWORK": _cntNetwork++; break;
-                case "DNS": _cntDns++; break;
+                case "NETWORK":
+                case "DNS": _cntNetworkDns++; break;
                 case "APP":
                 case "WINDOW": _cntAppWin++; break;
                 default: _cntPrivacySys++; break;
             }
             UpdateCountersUI();
-            if (_selectedEvent == null && _eventsListBox.Items.Count > 0)
-            {
-                _eventsListBox.SelectedIndex = 0;
-            }
         }
 
         private void UpdateCountersUI()
         {
             _statAllText.Text = _cntAll.ToString();
             _statHiddenText.Text = _cntHidden.ToString();
-            _statNetText.Text = _cntNetwork.ToString();
-            _statDnsText.Text = _cntDns.ToString();
+            _statNetText.Text = _cntNetworkDns.ToString();
             _statAppText.Text = _cntAppWin.ToString();
             _statPrivText.Text = _cntPrivacySys.ToString();
             _emptyStatePanel.Visibility = (_allEvents.Count == 0) ? Visibility.Visible : Visibility.Collapsed;

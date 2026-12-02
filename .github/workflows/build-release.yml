@@ -1,0 +1,56 @@
+name: Build Windows EXE & Attach to Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach AngelSystemLoggerPro.exe to (e.g. v3.1.0)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build AngelSystemLoggerPro.exe via Build-Exe.ps1
+        shell: powershell
+        run: |
+          .\Build-Exe.ps1
+          if (-not (Test-Path ".\AngelSystemLoggerPro.exe")) {
+            throw "AngelSystemLoggerPro.exe was not generated."
+          }
+          Get-Item .\AngelSystemLoggerPro.exe | Format-List Name, Length, LastWriteTime
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngelSystemLoggerPro-windows
+          path: |
+            AngelSystemLoggerPro.exe
+            Start-LocalLogger.ps1
+
+      - name: Attach EXE and Script to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: powershell
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          if (-not $tag -and "${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          }
+          if (-not $tag -and "${{ inputs.tag }}") {
+            $tag = "${{ inputs.tag }}"
+          }
+          if ($tag) {
+            gh release upload $tag AngelSystemLoggerPro.exe Start-LocalLogger.ps1 --clobber
+          }

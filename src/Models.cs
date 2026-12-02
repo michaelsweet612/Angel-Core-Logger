@@ -13,14 +13,52 @@ namespace AngelSystemLoggerPro
         public bool DeepHiddenMode { get; set; }
         public bool StartMinimizedToTray { get; set; }
         public bool MinimizeToTrayOnClose { get; set; }
+        public bool AlwaysOnTop { get; set; }
+        public bool AutoCheckUpdates { get; set; }
+        public int PollIntervalMs { get; set; }
+        public int MaxEventsInMemory { get; set; }
+
+        // Granular computer logging module toggles
+        public bool LogHiddenProcesses { get; set; }
+        public bool LogAppsAndWindows { get; set; }
+        public bool LogNetworkConnections { get; set; }
+        public bool LogListeningPorts { get; set; }
+        public bool LogDnsLookups { get; set; }
+        public bool LogHardwarePrivacy { get; set; }
+        public bool LogScheduledTasks { get; set; }
+        public bool LogWindowsServices { get; set; }
+        public bool LogFileDrops { get; set; }
+        public bool LogStartupChanges { get; set; }
+
         public List<string> ExcludedProcesses { get; set; }
 
         public AppSettings()
+        {
+            ApplyDefaults();
+        }
+
+        public void ApplyDefaults()
         {
             MaskIp = true;
             DeepHiddenMode = true;
             StartMinimizedToTray = false;
             MinimizeToTrayOnClose = true;
+            AlwaysOnTop = false;
+            AutoCheckUpdates = true;
+            PollIntervalMs = 900;
+            MaxEventsInMemory = 800;
+
+            LogHiddenProcesses = true;
+            LogAppsAndWindows = true;
+            LogNetworkConnections = true;
+            LogListeningPorts = true;
+            LogDnsLookups = true;
+            LogHardwarePrivacy = true;
+            LogScheduledTasks = true;
+            LogWindowsServices = true;
+            LogFileDrops = true;
+            LogStartupChanges = true;
+
             ExcludedProcesses = new List<string> { "AngelSystemLoggerPro", "Start-LocalLogger" };
         }
 
@@ -55,8 +93,30 @@ namespace AngelSystemLoggerPro
                     AppSettings loaded = ser.Deserialize<AppSettings>(json);
                     if (loaded != null)
                     {
+                        // Backward-compatible upgrade for older settings.json files missing new fields
+                        Dictionary<string, object> rawDict = ser.Deserialize<Dictionary<string, object>>(json);
+                        if (rawDict != null)
+                        {
+                            if (!rawDict.ContainsKey("AutoCheckUpdates")) loaded.AutoCheckUpdates = true;
+                            if (!rawDict.ContainsKey("PollIntervalMs") || loaded.PollIntervalMs < 250) loaded.PollIntervalMs = 900;
+                            if (!rawDict.ContainsKey("MaxEventsInMemory") || loaded.MaxEventsInMemory < 100) loaded.MaxEventsInMemory = 800;
+                            if (!rawDict.ContainsKey("LogHiddenProcesses")) loaded.LogHiddenProcesses = true;
+                            if (!rawDict.ContainsKey("LogAppsAndWindows")) loaded.LogAppsAndWindows = true;
+                            if (!rawDict.ContainsKey("LogNetworkConnections")) loaded.LogNetworkConnections = true;
+                            if (!rawDict.ContainsKey("LogListeningPorts")) loaded.LogListeningPorts = true;
+                            if (!rawDict.ContainsKey("LogDnsLookups")) loaded.LogDnsLookups = true;
+                            if (!rawDict.ContainsKey("LogHardwarePrivacy")) loaded.LogHardwarePrivacy = true;
+                            if (!rawDict.ContainsKey("LogScheduledTasks")) loaded.LogScheduledTasks = true;
+                            if (!rawDict.ContainsKey("LogWindowsServices")) loaded.LogWindowsServices = true;
+                            if (!rawDict.ContainsKey("LogFileDrops")) loaded.LogFileDrops = true;
+                            if (!rawDict.ContainsKey("LogStartupChanges")) loaded.LogStartupChanges = true;
+                        }
                         if (loaded.ExcludedProcesses == null)
                             loaded.ExcludedProcesses = new List<string>();
+                        if (!loaded.ExcludedProcesses.Exists(p => p.Equals("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase)))
+                            loaded.ExcludedProcesses.Insert(0, "AngelSystemLoggerPro");
+                        if (!loaded.ExcludedProcesses.Exists(p => p.Equals("Start-LocalLogger", StringComparison.OrdinalIgnoreCase)))
+                            loaded.ExcludedProcesses.Insert(1, "Start-LocalLogger");
                         return loaded;
                     }
                 }
