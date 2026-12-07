@@ -11,6 +11,7 @@ namespace AngelSystemLoggerPro
     {
         public bool MaskIp { get; set; }
         public bool DeepHiddenMode { get; set; }
+        public bool StartWithWindows { get; set; }
         public bool StartMinimizedToTray { get; set; }
         public bool MinimizeToTrayOnClose { get; set; }
         public bool AlwaysOnTop { get; set; }
@@ -18,7 +19,7 @@ namespace AngelSystemLoggerPro
         public int PollIntervalMs { get; set; }
         public int MaxEventsInMemory { get; set; }
 
-        // Granular computer logging module toggles
+        // 26 Granular Windows logging module toggles
         public bool LogHiddenProcesses { get; set; }
         public bool LogAppsAndWindows { get; set; }
         public bool LogNetworkConnections { get; set; }
@@ -39,6 +40,12 @@ namespace AngelSystemLoggerPro
         public bool LogInstalledApps { get; set; }
         public bool LogWindowsUpdates { get; set; }
         public bool LogDisplaySession { get; set; }
+        public bool LogFirewallChanges { get; set; }
+        public bool LogDefenderStatus { get; set; }
+        public bool LogPowerSleepWake { get; set; }
+        public bool LogDriveStorage { get; set; }
+        public bool LogPrinterActivity { get; set; }
+        public bool LogBrowserDownloads { get; set; }
 
         // Alternate / schedule & security alert settings
         public int BatteryIntervalMinutes { get; set; }
@@ -61,6 +68,7 @@ namespace AngelSystemLoggerPro
         {
             MaskIp = true;
             DeepHiddenMode = true;
+            StartWithWindows = false;
             StartMinimizedToTray = false;
             MinimizeToTrayOnClose = true;
             AlwaysOnTop = false;
@@ -88,6 +96,12 @@ namespace AngelSystemLoggerPro
             LogInstalledApps = true;
             LogWindowsUpdates = true;
             LogDisplaySession = true;
+            LogFirewallChanges = true;
+            LogDefenderStatus = true;
+            LogPowerSleepWake = true;
+            LogDriveStorage = true;
+            LogPrinterActivity = true;
+            LogBrowserDownloads = true;
 
             BatteryIntervalMinutes = 5;
             AutoPauseResumeEnabled = false;
@@ -118,78 +132,187 @@ namespace AngelSystemLoggerPro
             return Path.Combine(GetAppDataDir(), "scan.trigger");
         }
 
+        private static bool ReadBool(Dictionary<string, object> d, string key, bool fallback)
+        {
+            if (d == null || !d.ContainsKey(key) || d[key] == null) return fallback;
+            bool b;
+            return bool.TryParse(Convert.ToString(d[key]), out b) ? b : fallback;
+        }
+
+        private static int ReadInt(Dictionary<string, object> d, string key, int fallback, int minVal)
+        {
+            if (d == null || !d.ContainsKey(key) || d[key] == null) return fallback;
+            int v;
+            return (int.TryParse(Convert.ToString(d[key]), out v) && v >= minVal) ? v : fallback;
+        }
+
         public static AppSettings Load()
         {
-            string path = GetSettingsPath();
+            return LoadFromFile(GetSettingsPath(), true);
+        }
+
+        public static AppSettings LoadFromFile(string path, bool createIfMissing)
+        {
+            AppSettings s = new AppSettings();
             try
             {
                 if (File.Exists(path))
                 {
-                    string json = File.ReadAllText(path);
-                    JavaScriptSerializer ser = new JavaScriptSerializer();
-                    AppSettings loaded = ser.Deserialize<AppSettings>(json);
-                    if (loaded != null)
+                    string json = null;
+                    for (int attempt = 0; attempt < 3; attempt++)
                     {
-                        // Backward-compatible upgrade for older settings.json files missing new fields
-                        Dictionary<string, object> rawDict = ser.Deserialize<Dictionary<string, object>>(json);
-                        if (rawDict != null)
+                        try
                         {
-                            if (!rawDict.ContainsKey("AutoCheckUpdates")) loaded.AutoCheckUpdates = true;
-                            if (!rawDict.ContainsKey("PollIntervalMs") || loaded.PollIntervalMs < 250) loaded.PollIntervalMs = 900;
-                            if (!rawDict.ContainsKey("MaxEventsInMemory") || loaded.MaxEventsInMemory < 100) loaded.MaxEventsInMemory = 800;
-                            if (!rawDict.ContainsKey("LogHiddenProcesses")) loaded.LogHiddenProcesses = true;
-                            if (!rawDict.ContainsKey("LogAppsAndWindows")) loaded.LogAppsAndWindows = true;
-                            if (!rawDict.ContainsKey("LogNetworkConnections")) loaded.LogNetworkConnections = true;
-                            if (!rawDict.ContainsKey("LogListeningPorts")) loaded.LogListeningPorts = true;
-                            if (!rawDict.ContainsKey("LogDnsLookups")) loaded.LogDnsLookups = true;
-                            if (!rawDict.ContainsKey("LogHardwarePrivacy")) loaded.LogHardwarePrivacy = true;
-                            if (!rawDict.ContainsKey("LogScheduledTasks")) loaded.LogScheduledTasks = true;
-                            if (!rawDict.ContainsKey("LogWindowsServices")) loaded.LogWindowsServices = true;
-                            if (!rawDict.ContainsKey("LogFileDrops")) loaded.LogFileDrops = true;
-                            if (!rawDict.ContainsKey("LogStartupChanges")) loaded.LogStartupChanges = true;
-                            if (!rawDict.ContainsKey("LogBatteryStatus")) loaded.LogBatteryStatus = true;
-                            if (!rawDict.ContainsKey("LogNotifications")) loaded.LogNotifications = true;
-                            if (!rawDict.ContainsKey("LogUsbDevices")) loaded.LogUsbDevices = true;
-                            if (!rawDict.ContainsKey("LogAudioBluetooth")) loaded.LogAudioBluetooth = true;
-                            if (!rawDict.ContainsKey("LogWifiNetwork")) loaded.LogWifiNetwork = true;
-                            if (!rawDict.ContainsKey("LogClipboardActivity")) loaded.LogClipboardActivity = true;
-                            if (!rawDict.ContainsKey("LogUserFileActivity")) loaded.LogUserFileActivity = true;
-                            if (!rawDict.ContainsKey("LogInstalledApps")) loaded.LogInstalledApps = true;
-                            if (!rawDict.ContainsKey("LogWindowsUpdates")) loaded.LogWindowsUpdates = true;
-                            if (!rawDict.ContainsKey("LogDisplaySession")) loaded.LogDisplaySession = true;
-                            if (!rawDict.ContainsKey("BatteryIntervalMinutes") || loaded.BatteryIntervalMinutes < 1) loaded.BatteryIntervalMinutes = 5;
-                            if (!rawDict.ContainsKey("AutoRunMinutes") || loaded.AutoRunMinutes < 1) loaded.AutoRunMinutes = 10;
-                            if (!rawDict.ContainsKey("AutoPauseMinutes") || loaded.AutoPauseMinutes < 1) loaded.AutoPauseMinutes = 2;
-                            if (!rawDict.ContainsKey("EnableSecurityNotifications")) loaded.EnableSecurityNotifications = true;
+                            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                            using (StreamReader sr = new StreamReader(fs, System.Text.Encoding.UTF8))
+                            {
+                                json = sr.ReadToEnd();
+                            }
+                            break;
                         }
-                        if (loaded.ProcessVerdicts == null)
-                            loaded.ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        else
-                            loaded.ProcessVerdicts = new Dictionary<string, string>(loaded.ProcessVerdicts, StringComparer.OrdinalIgnoreCase);
-
-                        if (loaded.ExcludedProcesses == null)
-                            loaded.ExcludedProcesses = new List<string>();
-                        if (!loaded.ExcludedProcesses.Exists(p => p.Equals("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase)))
-                            loaded.ExcludedProcesses.Insert(0, "AngelSystemLoggerPro");
-                        if (!loaded.ExcludedProcesses.Exists(p => p.Equals("Start-LocalLogger", StringComparison.OrdinalIgnoreCase)))
-                            loaded.ExcludedProcesses.Insert(1, "Start-LocalLogger");
-                        return loaded;
+                        catch
+                        {
+                            System.Threading.Thread.Sleep(40);
+                        }
                     }
+
+                    if (!string.IsNullOrWhiteSpace(json))
+                    {
+                        JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                        Dictionary<string, object> d = ser.Deserialize<Dictionary<string, object>>(json);
+                        if (d != null)
+                        {
+                            s.MaskIp = ReadBool(d, "MaskIp", s.MaskIp);
+                            s.DeepHiddenMode = ReadBool(d, "DeepHiddenMode", s.DeepHiddenMode);
+                            s.StartWithWindows = ReadBool(d, "StartWithWindows", false);
+                            s.StartMinimizedToTray = ReadBool(d, "StartMinimizedToTray", s.StartMinimizedToTray);
+                            s.MinimizeToTrayOnClose = ReadBool(d, "MinimizeToTrayOnClose", s.MinimizeToTrayOnClose);
+                            s.AlwaysOnTop = ReadBool(d, "AlwaysOnTop", s.AlwaysOnTop);
+                            s.AutoCheckUpdates = ReadBool(d, "AutoCheckUpdates", s.AutoCheckUpdates);
+                            s.PollIntervalMs = ReadInt(d, "PollIntervalMs", s.PollIntervalMs, 250);
+                            s.MaxEventsInMemory = ReadInt(d, "MaxEventsInMemory", s.MaxEventsInMemory, 100);
+
+                            s.LogHiddenProcesses = ReadBool(d, "LogHiddenProcesses", true);
+                            s.LogAppsAndWindows = ReadBool(d, "LogAppsAndWindows", true);
+                            s.LogNetworkConnections = ReadBool(d, "LogNetworkConnections", true);
+                            s.LogListeningPorts = ReadBool(d, "LogListeningPorts", true);
+                            s.LogDnsLookups = ReadBool(d, "LogDnsLookups", true);
+                            s.LogHardwarePrivacy = ReadBool(d, "LogHardwarePrivacy", true);
+                            s.LogScheduledTasks = ReadBool(d, "LogScheduledTasks", true);
+                            s.LogWindowsServices = ReadBool(d, "LogWindowsServices", true);
+                            s.LogFileDrops = ReadBool(d, "LogFileDrops", true);
+                            s.LogStartupChanges = ReadBool(d, "LogStartupChanges", true);
+                            s.LogBatteryStatus = ReadBool(d, "LogBatteryStatus", true);
+                            s.LogNotifications = ReadBool(d, "LogNotifications", true);
+                            s.LogUsbDevices = ReadBool(d, "LogUsbDevices", true);
+                            s.LogAudioBluetooth = ReadBool(d, "LogAudioBluetooth", true);
+                            s.LogWifiNetwork = ReadBool(d, "LogWifiNetwork", true);
+                            s.LogClipboardActivity = ReadBool(d, "LogClipboardActivity", true);
+                            s.LogUserFileActivity = ReadBool(d, "LogUserFileActivity", true);
+                            s.LogInstalledApps = ReadBool(d, "LogInstalledApps", true);
+                            s.LogWindowsUpdates = ReadBool(d, "LogWindowsUpdates", true);
+                            s.LogDisplaySession = ReadBool(d, "LogDisplaySession", true);
+                            s.LogFirewallChanges = ReadBool(d, "LogFirewallChanges", true);
+                            s.LogDefenderStatus = ReadBool(d, "LogDefenderStatus", true);
+                            s.LogPowerSleepWake = ReadBool(d, "LogPowerSleepWake", true);
+                            s.LogDriveStorage = ReadBool(d, "LogDriveStorage", true);
+                            s.LogPrinterActivity = ReadBool(d, "LogPrinterActivity", true);
+                            s.LogBrowserDownloads = ReadBool(d, "LogBrowserDownloads", true);
+
+                            s.BatteryIntervalMinutes = ReadInt(d, "BatteryIntervalMinutes", 5, 1);
+                            s.AutoPauseResumeEnabled = ReadBool(d, "AutoPauseResumeEnabled", false);
+                            s.AutoRunMinutes = ReadInt(d, "AutoRunMinutes", 10, 1);
+                            s.AutoPauseMinutes = ReadInt(d, "AutoPauseMinutes", 2, 1);
+                            s.EnableSecurityNotifications = ReadBool(d, "EnableSecurityNotifications", true);
+
+                            s.ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            if (d.ContainsKey("ProcessVerdicts") && d["ProcessVerdicts"] is Dictionary<string, object>)
+                            {
+                                Dictionary<string, object> pv = (Dictionary<string, object>)d["ProcessVerdicts"];
+                                foreach (KeyValuePair<string, object> kv in pv)
+                                {
+                                    if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null)
+                                        s.ProcessVerdicts[kv.Key] = Convert.ToString(kv.Value);
+                                }
+                            }
+
+                            List<string> excl = new List<string>();
+                            if (d.ContainsKey("ExcludedProcesses") && d["ExcludedProcesses"] != null)
+                            {
+                                object[] arr = d["ExcludedProcesses"] as object[];
+                                System.Collections.ArrayList al = d["ExcludedProcesses"] as System.Collections.ArrayList;
+                                IEnumerable<object> items = arr != null ? (IEnumerable<object>)arr : (al != null ? (IEnumerable<object>)al.ToArray() : null);
+                                if (items != null)
+                                {
+                                    foreach (object o in items)
+                                    {
+                                        string name = Convert.ToString(o ?? "").Trim();
+                                        if (!string.IsNullOrEmpty(name) && !excl.Exists(p => p.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                                            excl.Add(name);
+                                    }
+                                }
+                            }
+                            if (!excl.Exists(p => p.Equals("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase)))
+                                excl.Insert(0, "AngelSystemLoggerPro");
+                            if (!excl.Exists(p => p.Equals("Start-LocalLogger", StringComparison.OrdinalIgnoreCase)))
+                                excl.Insert(1, "Start-LocalLogger");
+                            s.ExcludedProcesses = excl;
+
+                            return s;
+                        }
+                    }
+                }
+                else if (createIfMissing)
+                {
+                    s.Save();
                 }
             }
             catch { }
-            AppSettings defaults = new AppSettings();
-            defaults.Save();
-            return defaults;
+            return s;
         }
 
         public void Save()
         {
+            SaveToFile(GetSettingsPath());
+        }
+
+        public void SaveToFile(string path)
+        {
             try
             {
-                JavaScriptSerializer ser = new JavaScriptSerializer();
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                // Convert ProcessVerdicts to standard Dictionary for 100% reliable JavaScriptSerializer output
+                Dictionary<string, string> plainVerdicts = new Dictionary<string, string>();
+                if (ProcessVerdicts != null)
+                {
+                    foreach (KeyValuePair<string, string> kv in ProcessVerdicts)
+                    {
+                        plainVerdicts[kv.Key] = kv.Value;
+                    }
+                }
+                Dictionary<string, string> prevRef = ProcessVerdicts;
+                ProcessVerdicts = plainVerdicts;
                 string json = ser.Serialize(this);
-                File.WriteAllText(GetSettingsPath(), json);
+                ProcessVerdicts = prevRef;
+
+                string tmpPath = path + ".tmp";
+                File.WriteAllText(tmpPath, json, new System.Text.UTF8Encoding(false));
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    try
+                    {
+                        File.Copy(tmpPath, path, true);
+                        try { File.Delete(tmpPath); } catch { }
+                        break;
+                    }
+                    catch
+                    {
+                        System.Threading.Thread.Sleep(50);
+                    }
+                }
             }
             catch { }
         }

@@ -61,6 +61,12 @@ $Settings = [ordered]@{
     LogInstalledApps       = $true
     LogWindowsUpdates      = $true
     LogDisplaySession      = $true
+    LogFirewallChanges     = $true
+    LogDefenderStatus      = $true
+    LogPowerSleepWake      = $true
+    LogDriveStorage        = $true
+    LogPrinterActivity     = $true
+    LogBrowserDownloads    = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -102,6 +108,12 @@ function Sync-ExternalSettings {
                     if ($null -ne $raw.LogInstalledApps)       { $Settings.LogInstalledApps      = [bool]$raw.LogInstalledApps }
                     if ($null -ne $raw.LogWindowsUpdates)      { $Settings.LogWindowsUpdates     = [bool]$raw.LogWindowsUpdates }
                     if ($null -ne $raw.LogDisplaySession)      { $Settings.LogDisplaySession     = [bool]$raw.LogDisplaySession }
+                    if ($null -ne $raw.LogFirewallChanges)     { $Settings.LogFirewallChanges    = [bool]$raw.LogFirewallChanges }
+                    if ($null -ne $raw.LogDefenderStatus)      { $Settings.LogDefenderStatus     = [bool]$raw.LogDefenderStatus }
+                    if ($null -ne $raw.LogPowerSleepWake)      { $Settings.LogPowerSleepWake     = [bool]$raw.LogPowerSleepWake }
+                    if ($null -ne $raw.LogDriveStorage)        { $Settings.LogDriveStorage       = [bool]$raw.LogDriveStorage }
+                    if ($null -ne $raw.LogPrinterActivity)     { $Settings.LogPrinterActivity    = [bool]$raw.LogPrinterActivity }
+                    if ($null -ne $raw.LogBrowserDownloads)    { $Settings.LogBrowserDownloads   = [bool]$raw.LogBrowserDownloads }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -1625,6 +1637,160 @@ public static class AngelClipProbe {
                     -Subtitle $dispSig `
                     -Details "Active Displays: $dispSig" `
                     -Severity "Info" -Publisher "Windows Display Manager" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- R. Windows Firewall Profile State Changes (every 12 cycles) ---
+    if ($Settings.LogFirewallChanges -and ($LoopCounter % 12 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curFw = @{}
+            foreach ($fp in (Get-NetFirewallProfile -ErrorAction SilentlyContinue)) {
+                $curFw[$fp.Name] = [bool]$fp.Enabled
+            }
+            if ($null -eq $script:SeenFirewall) {
+                $script:SeenFirewall = $curFw
+            } else {
+                foreach ($fn in $curFw.Keys) {
+                    if ($script:SeenFirewall.ContainsKey($fn) -and $script:SeenFirewall[$fn] -ne $curFw[$fn]) {
+                        $st = if ($curFw[$fn]) { "ENABLED" } else { "DISABLED" }
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "FIREWALL" `
+                            -Title "Windows Firewall profile '$fn' was $st" `
+                            -Subtitle "Network firewall protection state changed on this computer" `
+                            -Details "Profile: $fn | Enabled: $($curFw[$fn])" `
+                            -Severity $(if ($curFw[$fn]) { "Success" } else { "Warning" }) `
+                            -Publisher "Windows Defender Firewall" -IsSigned $true
+                    }
+                }
+                $script:SeenFirewall = $curFw
+            }
+        } catch { }
+    }
+
+    # --- S. Windows Defender / Antivirus Protection Changes (every 15 cycles) ---
+    if ($Settings.LogDefenderStatus -and ($LoopCounter % 15 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
+            if ($null -ne $mp) {
+                $rt = [bool]$mp.RealTimeProtectionEnabled
+                if ($null -eq $script:LastDefenderRt) {
+                    $script:LastDefenderRt = $rt
+                } elseif ($script:LastDefenderRt -ne $rt) {
+                    $script:LastDefenderRt = $rt
+                    $st = if ($rt) { "ENABLED" } else { "DISABLED" }
+                    Emit-ActivityEvent -Category "SECURITY" -Badge "DEFENDER" `
+                        -Title "Windows Defender Real-Time Protection was $st" `
+                        -Subtitle "Antivirus real-time scanning status changed" `
+                        -Details "RealTimeProtectionEnabled: $rt | Engine: $($mp.AMEngineVersion)" `
+                        -Severity $(if ($rt) { "Success" } else { "Warning" }) `
+                        -Publisher "Microsoft Defender" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- T. System Sleep, Wake & Power Transitions (every 10 cycles) ---
+    if ($Settings.LogPowerSleepWake -and ($LoopCounter % 10 -eq 0 -or $ForceSnapshot)) {
+        try {
+            if ($null -eq $script:LastPowerEventTime) {
+                $script:LastPowerEventTime = (Get-Date).AddSeconds(-2)
+            } else {
+                $sincePwr = $script:LastPowerEventTime
+                $script:LastPowerEventTime = Get-Date
+                $pEvts = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = @('Microsoft-Windows-Power-Troubleshooter','Microsoft-Windows-Kernel-Power'); StartTime = $sincePwr } -MaxEvents 4 -ErrorAction SilentlyContinue
+                foreach ($pe in $pEvts) {
+                    $pMsg = if ($pe.Message) { ($pe.Message -replace '\s+',' ').Trim() } else { "Power transition Event $($pe.Id)" }
+                    if ($pMsg.Length -gt 150) { $pMsg = $pMsg.Substring(0, 147) + "..." }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "POWER / WAKE" `
+                        -Title "System power / sleep / wake event ($($pe.ProviderName))" `
+                        -Subtitle $pMsg `
+                        -Details "Event ID: $($pe.Id) | Time: $($pe.TimeCreated)" `
+                        -Severity "Info" -Publisher "Windows Power Manager" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- U. Logical Drive / Storage Mount, Unmount & Low Disk Space (every 8 cycles) ---
+    if ($Settings.LogDriveStorage -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curDrives = @{}
+            foreach ($ld in (Get-CimInstance Win32_LogicalDisk -ErrorAction SilentlyContinue)) {
+                if ($ld.DeviceID) {
+                    $freeGb = if ($ld.FreeSpace) { [math]::Round($ld.FreeSpace / 1GB, 1) } else { 0 }
+                    $curDrives[$ld.DeviceID] = @{ Vol = [string]$ld.VolumeName; FreeGb = $freeGb; Type = [int]$ld.DriveType }
+                }
+            }
+            if ($null -eq $script:SeenDrives) {
+                $script:SeenDrives = $curDrives
+            } else {
+                foreach ($did in $curDrives.Keys) {
+                    if (-not $script:SeenDrives.ContainsKey($did)) {
+                        $dInfo = $curDrives[$did]
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "DRIVE MOUNTED" `
+                            -Title "Drive mounted: $did ($($dInfo.Vol)) - $($dInfo.FreeGb) GB free" `
+                            -Subtitle "A new local, removable, or network drive became available" `
+                            -Details "Drive: $did | Volume: $($dInfo.Vol) | Free: $($dInfo.FreeGb) GB" `
+                            -Severity "Info" -Publisher "Windows Storage" -IsSigned $true
+                    }
+                }
+                foreach ($oldDid in $script:SeenDrives.Keys) {
+                    if (-not $curDrives.ContainsKey($oldDid)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "DRIVE EJECTED" `
+                            -Title "Drive disconnected / ejected: $oldDid" `
+                            -Subtitle "Storage volume was removed from the system" `
+                            -Details "Drive: $oldDid" `
+                            -Severity "Info" -Publisher "Windows Storage" -IsSigned $true
+                    }
+                }
+                $script:SeenDrives = $curDrives
+            }
+        } catch { }
+    }
+
+    # --- V. Printer & Print Job Activity (every 6 cycles) ---
+    if ($Settings.LogPrinterActivity -and ($LoopCounter % 6 -eq 0 -or $ForceSnapshot)) {
+        try {
+            if ($null -eq $script:SeenPrintJobs) { $script:SeenPrintJobs = @{} }
+            foreach ($pj in (Get-CimInstance Win32_PrintJob -ErrorAction SilentlyContinue)) {
+                $pKey = "$($pj.Name)|$($pj.JobId)"
+                if (-not $script:SeenPrintJobs.ContainsKey($pKey)) {
+                    $script:SeenPrintJobs[$pKey] = $true
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "PRINT JOB" `
+                        -Title "Document sent to printer: $($pj.Document)" `
+                        -Subtitle "Print spooler queued job #$($pj.JobId) ($($pj.TotalPages) page(s)) by $($pj.Owner)" `
+                        -Details "Printer: $($pj.Name) | Status: $($pj.Status)" `
+                        -Severity "Info" -Publisher "Windows Print Spooler" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- W. All Downloads Folder Activity (any file type, every 4 cycles) ---
+    if ($Settings.LogBrowserDownloads -and ($LoopCounter % 4 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $dlDir = Join-Path $env:USERPROFILE "Downloads"
+            if (Test-Path $dlDir) {
+                if ($null -eq $script:SeenAllDownloads) {
+                    $script:SeenAllDownloads = @{}
+                    foreach ($f in (Get-ChildItem -Path $dlDir -File -ErrorAction SilentlyContinue)) {
+                        $script:SeenAllDownloads[$f.FullName] = $true
+                    }
+                } else {
+                    foreach ($f in (Get-ChildItem -Path $dlDir -File -ErrorAction SilentlyContinue)) {
+                        if (-not $script:SeenAllDownloads.ContainsKey($f.FullName)) {
+                            $script:SeenAllDownloads[$f.FullName] = $true
+                            if ($f.Extension -notmatch "^\.(crdownload|part|tmp)$") {
+                                $kb = [math]::Round($f.Length / 1KB, 1)
+                                Emit-ActivityEvent -Category "SYSTEM" -Badge "DOWNLOAD" `
+                                    -Title "New file saved in Downloads: $($f.Name)" `
+                                    -Subtitle "Browser or app downloaded a $($f.Extension) file ($kb KB)" `
+                                    -Details "Path: $($f.FullName) | Size: $kb KB" `
+                                    -Severity "Info" -ProcessPath $f.FullName -Publisher "Windows Downloads" -IsSigned $true
+                            }
+                        }
+                    }
+                }
             }
         } catch { }
     }

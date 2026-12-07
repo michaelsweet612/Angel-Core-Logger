@@ -15,6 +15,7 @@ namespace AngelSystemLoggerPro
         private readonly Action _onSettingsChanged;
         private readonly Action _onExportTextReport;
         private readonly Action _onExportPdfReport;
+        private readonly Action _onExportCsvReport;
         private readonly Action _onRestartAdmin;
         private readonly Action _onCheckUpdates;
 
@@ -26,11 +27,13 @@ namespace AngelSystemLoggerPro
         private ToggleButton _modulesDropdownBtn;
         private TextBlock _modulesSummaryText;
         private Border _modulesDropdownPanel;
+        private TextBox _modulesFilterBox;
         private CheckBox _chkLogHidden, _chkLogApps, _chkLogNetwork, _chkLogListening, _chkLogDns;
         private CheckBox _chkLogPrivacy, _chkLogTasks, _chkLogServices, _chkLogFileDrops, _chkLogStartup;
         private CheckBox _chkLogBattery, _chkLogNotifications;
         private CheckBox _chkLogUsb, _chkLogAudioBt, _chkLogWifi, _chkLogClipboard;
         private CheckBox _chkLogUserFiles, _chkLogInstalledApps, _chkLogWinUpdates, _chkLogDisplay;
+        private CheckBox _chkLogFirewall, _chkLogDefender, _chkLogPowerSleep, _chkLogDrives, _chkLogPrinters, _chkLogDownloads;
         private CheckBox[] _allModuleChecks;
 
         // Alternate battery & auto-pause/resume schedule + security notifications
@@ -60,7 +63,7 @@ namespace AngelSystemLoggerPro
 
         public SettingsDialog(Window owner, AppSettings settings, string exePath,
             Action onSettingsChanged, Action onExportTextReport, Action onExportPdfReport,
-            Action onRestartAdmin, Action onCheckUpdates)
+            Action onExportCsvReport, Action onRestartAdmin, Action onCheckUpdates)
         {
             this.Owner = owner;
             _settings = settings;
@@ -68,6 +71,7 @@ namespace AngelSystemLoggerPro
             _onSettingsChanged = onSettingsChanged;
             _onExportTextReport = onExportTextReport;
             _onExportPdfReport = onExportPdfReport;
+            _onExportCsvReport = onExportCsvReport;
             _onRestartAdmin = onRestartAdmin;
             _onCheckUpdates = onCheckUpdates;
 
@@ -221,33 +225,46 @@ namespace AngelSystemLoggerPro
                                 </Border>
                             </ControlTemplate>
                         </ToggleButton.Template>
-                        <TextBlock x:Name='ModulesSummaryText' Text='20 of 20 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
+                        <TextBlock x:Name='ModulesSummaryText' Text='26 of 26 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
                     </ToggleButton>
 
-                    <!-- Expandable Multi-Select Checklist Panel (20 Windows Modules) -->
+                    <!-- Expandable Multi-Select Checklist Panel (26 Windows Modules + Search Filter) -->
                     <Border x:Name='ModulesDropdownPanel' Background='#1F1F26' BorderBrush='#343440' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                         <StackPanel>
+                            <Border Background='#151519' BorderBrush='#30303B' BorderThickness='1' CornerRadius='6' Height='30' Margin='0,0,0,10'>
+                                <Grid>
+                                    <TextBlock x:Name='ModulesFilterHint' Text='Filter 26 modules (e.g. battery, firewall, usb, clipboard)...' Foreground='#52525B' FontSize='11.5' VerticalAlignment='Center' Margin='9,0,0,0' IsHitTestVisible='False'/>
+                                    <TextBox x:Name='ModulesFilterBox' Background='Transparent' Foreground='#F4F4F5' CaretBrush='#D5A449' BorderThickness='0' Padding='9,0' VerticalContentAlignment='Center' FontSize='12'/>
+                                </Grid>
+                            </Border>
+
                             <TextBlock Text='PROCESSES, APPS &amp; WINDOWS' Foreground='#D5A449' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogHidden' Content='Hidden Background Processes &amp; Silent Scripts (svchost, PowerShell, cmd, helpers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogApps' Content='Visible Desktop Apps &amp; Active Window / Browser Tab Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogInstalledApps' Content='Software Installs &amp; Uninstalls (Windows Installed Apps Registry)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='NETWORK, WI-FI &amp; DNS TELEMETRY' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <TextBlock Text='NETWORK, WI-FI, FIREWALL &amp; DNS' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogNetwork' Content='Outbound External Network Connections (TCP sockets &amp; remote endpoints)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogListening' Content='Newly Opened Local Listening Ports' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogDns' Content='DNS Lookups &amp; Background Telemetry Domains' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
-                            <CheckBox x:Name='ChkLogWifi' Content='Wi-Fi, Ethernet &amp; VPN Network Adapter Link Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+                            <CheckBox x:Name='ChkLogWifi' Content='Wi-Fi, Ethernet &amp; VPN Network Adapter Link Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogFirewall' Content='Windows Firewall Profile State Changes (Domain / Private / Public)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='HARDWARE, POWER, DISPLAY &amp; PERIPHERALS' Foreground='#60A5FA' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <TextBlock Text='HARDWARE, POWER, STORAGE, DISPLAY &amp; PERIPHERALS' Foreground='#60A5FA' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogBattery' Content='Battery Percentage, Charging &amp; Power Adapter State Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogPowerSleep' Content='System Sleep, Wake &amp; Kernel Power Transitions' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogUsb' Content='USB, Storage &amp; Plug-and-Play Hardware Connected / Disconnected' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogDrives' Content='Logical Drive / USB Volume Mounts &amp; Ejects' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogAudioBt' Content='Audio Output/Input &amp; Bluetooth Device Connections' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
-                            <CheckBox x:Name='ChkLogDisplay' Content='Display / Monitor Attachments &amp; Resolution Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+                            <CheckBox x:Name='ChkLogDisplay' Content='Display / Monitor Attachments &amp; Resolution Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogPrinters' Content='Printer &amp; Print Spooler Document Jobs' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='PRIVACY, FILES, NOTIFICATIONS &amp; WINDOWS OS INTERNALS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <TextBlock Text='SECURITY, PRIVACY, FILES, NOTIFICATIONS &amp; WINDOWS OS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogDefender' Content='Windows Defender Real-Time Antivirus Protection Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogPrivacy' Content='Microphone, Webcam &amp; Location Hardware Access (Windows ConsentStore)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogClipboard' Content='Clipboard Copy Activity (Privacy-Safe Metadata: App &amp; Type Only)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogNotifications' Content='Windows Notification Popups &amp; Source App Detection' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogDownloads' Content='All Browser &amp; App Downloads (PDF, ZIP, Installers, Images, Docs)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogUserFiles' Content='Desktop &amp; Documents File Creations &amp; Modifications' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogFileDrops' Content='Executable &amp; Script File Drops in Temp / Downloads (.exe, .dll, .ps1, .msi)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogStartup' Content='Windows Startup / Registry Persistence Additions (HKCU Run / RunOnce)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
@@ -390,15 +407,18 @@ namespace AngelSystemLoggerPro
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Text='EXPORT SNAPSHOTS' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
+                    <TextBlock Text='EXPORT SNAPSHOTS &amp; SETTINGS BACKUP' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
                     <Border Background='#202026' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                         <StackPanel>
-                            <TextBlock Text='Save the current live activity stream, network connections, and hardware privacy report on demand:'
+                            <TextBlock Text='Save the current live activity stream, network connections, and hardware privacy report on demand, or back up / restore your settings:'
                                        Foreground='#A1A1AA' FontSize='12' TextWrapping='Wrap' Margin='0,0,0,10'/>
-                            <StackPanel Orientation='Horizontal'>
-                                <Button x:Name='ExportPdfBtn' Style='{StaticResource DlgGoldBtn}' Content='Save Styled PDF (.pdf)' Margin='0,0,10,0'/>
-                                <Button x:Name='ExportTxtBtn' Style='{StaticResource DlgDarkBtn}' Content='Save Plain Text (.txt)'/>
-                            </StackPanel>
+                            <WrapPanel>
+                                <Button x:Name='ExportPdfBtn' Style='{StaticResource DlgGoldBtn}' Content='Save Styled PDF (.pdf)' Margin='0,0,8,8'/>
+                                <Button x:Name='ExportCsvBtn' Style='{StaticResource DlgDarkBtn}' Content='Save Excel / CSV (.csv)' Margin='0,0,8,8'/>
+                                <Button x:Name='ExportTxtBtn' Style='{StaticResource DlgDarkBtn}' Content='Save Plain Text (.txt)' Margin='0,0,8,8'/>
+                                <Button x:Name='BackupSettingsBtn' Style='{StaticResource DlgDarkBtn}' Content='Backup Settings (.json)' Margin='0,0,8,8'/>
+                                <Button x:Name='RestoreSettingsBtn' Style='{StaticResource DlgDarkBtn}' Content='Restore Settings (.json)' Margin='0,0,0,8'/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
 
@@ -517,19 +537,38 @@ namespace AngelSystemLoggerPro
             _chkLogInstalledApps = (CheckBox)root.FindName("ChkLogInstalledApps");
             _chkLogWinUpdates = (CheckBox)root.FindName("ChkLogWinUpdates");
             _chkLogDisplay = (CheckBox)root.FindName("ChkLogDisplay");
+            _chkLogFirewall = (CheckBox)root.FindName("ChkLogFirewall");
+            _chkLogDefender = (CheckBox)root.FindName("ChkLogDefender");
+            _chkLogPowerSleep = (CheckBox)root.FindName("ChkLogPowerSleep");
+            _chkLogDrives = (CheckBox)root.FindName("ChkLogDrives");
+            _chkLogPrinters = (CheckBox)root.FindName("ChkLogPrinters");
+            _chkLogDownloads = (CheckBox)root.FindName("ChkLogDownloads");
 
             _allModuleChecks = new[]
             {
                 _chkLogHidden, _chkLogApps, _chkLogInstalledApps,
-                _chkLogNetwork, _chkLogListening, _chkLogDns, _chkLogWifi,
-                _chkLogBattery, _chkLogUsb, _chkLogAudioBt, _chkLogDisplay,
-                _chkLogPrivacy, _chkLogClipboard, _chkLogNotifications, _chkLogUserFiles,
+                _chkLogNetwork, _chkLogListening, _chkLogDns, _chkLogWifi, _chkLogFirewall,
+                _chkLogBattery, _chkLogPowerSleep, _chkLogUsb, _chkLogDrives, _chkLogAudioBt, _chkLogDisplay, _chkLogPrinters,
+                _chkLogDefender, _chkLogPrivacy, _chkLogClipboard, _chkLogNotifications, _chkLogDownloads, _chkLogUserFiles,
                 _chkLogFileDrops, _chkLogStartup, _chkLogTasks, _chkLogServices, _chkLogWinUpdates
             };
             foreach (CheckBox cb in _allModuleChecks)
             {
                 cb.Click += (s, e) => UpdateModulesSummaryText();
             }
+
+            _modulesFilterBox = (TextBox)root.FindName("ModulesFilterBox");
+            TextBlock filterHint = (TextBlock)root.FindName("ModulesFilterHint");
+            _modulesFilterBox.TextChanged += (s, e) =>
+            {
+                string q = (_modulesFilterBox.Text ?? "").Trim().ToLowerInvariant();
+                filterHint.Visibility = string.IsNullOrEmpty(q) ? Visibility.Visible : Visibility.Collapsed;
+                foreach (CheckBox cb in _allModuleChecks)
+                {
+                    string txt = Convert.ToString(cb.Content ?? "").ToLowerInvariant();
+                    cb.Visibility = (string.IsNullOrEmpty(q) || txt.Contains(q)) ? Visibility.Visible : Visibility.Collapsed;
+                }
+            };
 
             ((Button)root.FindName("ActivateEverythingBtn")).Click += (s, e) => SetAllModules(true);
             ((Button)root.FindName("SelectNoneBtn")).Click += (s, e) => SetAllModules(false);
@@ -540,6 +579,8 @@ namespace AngelSystemLoggerPro
                 _chkLogListening.IsChecked = true;
                 _chkLogDns.IsChecked = true;
                 _chkLogWifi.IsChecked = true;
+                _chkLogFirewall.IsChecked = true;
+                _chkLogDefender.IsChecked = true;
                 _chkLogPrivacy.IsChecked = true;
                 _chkLogClipboard.IsChecked = true;
                 _chkLogNotifications.IsChecked = true;
@@ -553,6 +594,8 @@ namespace AngelSystemLoggerPro
                 _chkLogApps.IsChecked = true;
                 _chkLogPrivacy.IsChecked = true;
                 _chkLogBattery.IsChecked = true;
+                _chkLogDefender.IsChecked = true;
+                _chkLogFirewall.IsChecked = true;
                 _chkLogFileDrops.IsChecked = true;
                 _chkLogStartup.IsChecked = true;
                 UpdateModulesSummaryText();
@@ -584,10 +627,16 @@ namespace AngelSystemLoggerPro
             {
                 if (_onExportPdfReport != null) _onExportPdfReport();
             };
+            ((Button)root.FindName("ExportCsvBtn")).Click += (s, e) =>
+            {
+                if (_onExportCsvReport != null) _onExportCsvReport();
+            };
             ((Button)root.FindName("ExportTxtBtn")).Click += (s, e) =>
             {
                 if (_onExportTextReport != null) _onExportTextReport();
             };
+            ((Button)root.FindName("BackupSettingsBtn")).Click += (s, e) => BackupSettingsToFile();
+            ((Button)root.FindName("RestoreSettingsBtn")).Click += (s, e) => RestoreSettingsFromFile();
 
             TextBlock privDesc = (TextBlock)root.FindName("PrivilegeDesc");
             Button elevateBtn = (Button)root.FindName("ElevateBtn");
@@ -724,6 +773,12 @@ namespace AngelSystemLoggerPro
             _chkLogInstalledApps.IsChecked = _settings.LogInstalledApps;
             _chkLogWinUpdates.IsChecked = _settings.LogWindowsUpdates;
             _chkLogDisplay.IsChecked = _settings.LogDisplaySession;
+            _chkLogFirewall.IsChecked = _settings.LogFirewallChanges;
+            _chkLogDefender.IsChecked = _settings.LogDefenderStatus;
+            _chkLogPowerSleep.IsChecked = _settings.LogPowerSleepWake;
+            _chkLogDrives.IsChecked = _settings.LogDriveStorage;
+            _chkLogPrinters.IsChecked = _settings.LogPrinterActivity;
+            _chkLogDownloads.IsChecked = _settings.LogBrowserDownloads;
             UpdateModulesSummaryText();
 
             SelectComboByTag(_batteryIntervalCombo, _settings.BatteryIntervalMinutes.ToString(), 1);
@@ -733,7 +788,7 @@ namespace AngelSystemLoggerPro
             SelectComboByTag(_autoRunMinCombo, _settings.AutoRunMinutes.ToString(), 1);
             SelectComboByTag(_autoPauseMinCombo, _settings.AutoPauseMinutes.ToString(), 1);
 
-            _startWithWindowsCheck.IsChecked = StartupManager.IsRegisteredInStartup();
+            _startWithWindowsCheck.IsChecked = _settings.StartWithWindows;
             _startMinCheck.IsChecked = _settings.StartMinimizedToTray;
             _closeToTrayCheck.IsChecked = _settings.MinimizeToTrayOnClose;
             _alwaysOnTopCheck.IsChecked = _settings.AlwaysOnTop;
@@ -760,6 +815,96 @@ namespace AngelSystemLoggerPro
             }
         }
 
+        private void BackupSettingsToFile()
+        {
+            try
+            {
+                Microsoft.Win32.SaveFileDialog sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Backup Angel Core Logger Settings",
+                    Filter = "JSON Settings Backup (*.json)|*.json|All Files (*.*)|*.*",
+                    DefaultExt = ".json",
+                    FileName = string.Format("AngelCoreSettings_{0:yyyy-MM-dd}.json", DateTime.Now)
+                };
+                if (sfd.ShowDialog(this) != true) return;
+                ApplyUiToSettings();
+                _settings.SaveToFile(sfd.FileName);
+                MessageBox.Show(this, "Settings backup saved successfully:\n" + sfd.FileName, "Backup Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not save settings backup:\n" + ex.Message, "Backup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void RestoreSettingsFromFile()
+        {
+            try
+            {
+                Microsoft.Win32.OpenFileDialog ofd = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Restore Angel Core Logger Settings",
+                    Filter = "JSON Settings Backup (*.json)|*.json|All Files (*.*)|*.*"
+                };
+                if (ofd.ShowDialog(this) != true) return;
+                AppSettings imported = AppSettings.LoadFromFile(ofd.FileName, false);
+                CopySettings(imported, _settings);
+                _settings.Save();
+                PopulateFields();
+                MessageBox.Show(this, "Settings restored! Click Save Settings to apply immediately.", "Restore Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not restore settings:\n" + ex.Message, "Restore Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void CopySettings(AppSettings src, AppSettings dst)
+        {
+            dst.MaskIp = src.MaskIp;
+            dst.DeepHiddenMode = src.DeepHiddenMode;
+            dst.StartWithWindows = src.StartWithWindows;
+            dst.StartMinimizedToTray = src.StartMinimizedToTray;
+            dst.MinimizeToTrayOnClose = src.MinimizeToTrayOnClose;
+            dst.AlwaysOnTop = src.AlwaysOnTop;
+            dst.AutoCheckUpdates = src.AutoCheckUpdates;
+            dst.PollIntervalMs = src.PollIntervalMs;
+            dst.MaxEventsInMemory = src.MaxEventsInMemory;
+            dst.LogHiddenProcesses = src.LogHiddenProcesses;
+            dst.LogAppsAndWindows = src.LogAppsAndWindows;
+            dst.LogNetworkConnections = src.LogNetworkConnections;
+            dst.LogListeningPorts = src.LogListeningPorts;
+            dst.LogDnsLookups = src.LogDnsLookups;
+            dst.LogHardwarePrivacy = src.LogHardwarePrivacy;
+            dst.LogScheduledTasks = src.LogScheduledTasks;
+            dst.LogWindowsServices = src.LogWindowsServices;
+            dst.LogFileDrops = src.LogFileDrops;
+            dst.LogStartupChanges = src.LogStartupChanges;
+            dst.LogBatteryStatus = src.LogBatteryStatus;
+            dst.LogNotifications = src.LogNotifications;
+            dst.LogUsbDevices = src.LogUsbDevices;
+            dst.LogAudioBluetooth = src.LogAudioBluetooth;
+            dst.LogWifiNetwork = src.LogWifiNetwork;
+            dst.LogClipboardActivity = src.LogClipboardActivity;
+            dst.LogUserFileActivity = src.LogUserFileActivity;
+            dst.LogInstalledApps = src.LogInstalledApps;
+            dst.LogWindowsUpdates = src.LogWindowsUpdates;
+            dst.LogDisplaySession = src.LogDisplaySession;
+            dst.LogFirewallChanges = src.LogFirewallChanges;
+            dst.LogDefenderStatus = src.LogDefenderStatus;
+            dst.LogPowerSleepWake = src.LogPowerSleepWake;
+            dst.LogDriveStorage = src.LogDriveStorage;
+            dst.LogPrinterActivity = src.LogPrinterActivity;
+            dst.LogBrowserDownloads = src.LogBrowserDownloads;
+            dst.BatteryIntervalMinutes = src.BatteryIntervalMinutes;
+            dst.AutoPauseResumeEnabled = src.AutoPauseResumeEnabled;
+            dst.AutoRunMinutes = src.AutoRunMinutes;
+            dst.AutoPauseMinutes = src.AutoPauseMinutes;
+            dst.EnableSecurityNotifications = src.EnableSecurityNotifications;
+            dst.ProcessVerdicts = new Dictionary<string, string>(src.ProcessVerdicts ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+            dst.ExcludedProcesses = new List<string>(src.ExcludedProcesses ?? new List<string>());
+        }
+
         private static void SelectComboByTag(ComboBox combo, string tagVal, int fallbackIndex)
         {
             for (int i = 0; i < combo.Items.Count; i++)
@@ -783,7 +928,7 @@ namespace AngelSystemLoggerPro
             return fallback;
         }
 
-        private void SaveAndClose()
+        private void ApplyUiToSettings()
         {
             _settings.LogHiddenProcesses = _chkLogHidden.IsChecked == true;
             _settings.LogAppsAndWindows = _chkLogApps.IsChecked == true;
@@ -805,6 +950,12 @@ namespace AngelSystemLoggerPro
             _settings.LogInstalledApps = _chkLogInstalledApps.IsChecked == true;
             _settings.LogWindowsUpdates = _chkLogWinUpdates.IsChecked == true;
             _settings.LogDisplaySession = _chkLogDisplay.IsChecked == true;
+            _settings.LogFirewallChanges = _chkLogFirewall.IsChecked == true;
+            _settings.LogDefenderStatus = _chkLogDefender.IsChecked == true;
+            _settings.LogPowerSleepWake = _chkLogPowerSleep.IsChecked == true;
+            _settings.LogDriveStorage = _chkLogDrives.IsChecked == true;
+            _settings.LogPrinterActivity = _chkLogPrinters.IsChecked == true;
+            _settings.LogBrowserDownloads = _chkLogDownloads.IsChecked == true;
 
             _settings.BatteryIntervalMinutes = ReadComboTagInt(_batteryIntervalCombo, 5);
             _settings.EnableSecurityNotifications = _enableSecurityNotifCheck.IsChecked == true;
@@ -812,6 +963,7 @@ namespace AngelSystemLoggerPro
             _settings.AutoRunMinutes = ReadComboTagInt(_autoRunMinCombo, 10);
             _settings.AutoPauseMinutes = ReadComboTagInt(_autoPauseMinCombo, 2);
 
+            _settings.StartWithWindows = _startWithWindowsCheck.IsChecked == true;
             _settings.StartMinimizedToTray = _startMinCheck.IsChecked == true;
             _settings.MinimizeToTrayOnClose = _closeToTrayCheck.IsChecked == true;
             _settings.AlwaysOnTop = _alwaysOnTopCheck.IsChecked == true;
@@ -827,10 +979,14 @@ namespace AngelSystemLoggerPro
                 updated.Add(item.ToString());
             }
             _settings.ExcludedProcesses = updated;
+        }
+
+        private void SaveAndClose()
+        {
+            ApplyUiToSettings();
             _settings.Save();
 
-            bool enableStartup = _startWithWindowsCheck.IsChecked == true;
-            StartupManager.SetStartupRegistry(_exePath, enableStartup, _settings.StartMinimizedToTray);
+            StartupManager.SetStartupRegistry(_exePath, _settings.StartWithWindows, _settings.StartMinimizedToTray);
 
             if (_onSettingsChanged != null) _onSettingsChanged();
             this.Close();

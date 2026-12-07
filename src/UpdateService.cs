@@ -25,7 +25,7 @@ namespace AngelSystemLoggerPro
 
     public static class UpdateService
     {
-        public const string CurrentVersion = "3.4.0";
+        public const string CurrentVersion = "3.5.0";
         public const string RepoOwner = "michaelsweet612";
         public const string RepoName = "Angel-Core-Logger";
         public static readonly string LatestReleaseApiUrl =

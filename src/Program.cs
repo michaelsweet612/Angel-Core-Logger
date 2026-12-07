@@ -10,8 +10,8 @@ using System.Windows;
 [assembly: AssemblyCompany("Angel Core Logger")]
 [assembly: AssemblyProduct("Angel Core Logger")]
 [assembly: AssemblyCopyright("Copyright (c) 2026")]
-[assembly: AssemblyVersion("3.4.0.0")]
-[assembly: AssemblyFileVersion("3.4.0.0")]
+[assembly: AssemblyVersion("3.5.0.0")]
+[assembly: AssemblyFileVersion("3.5.0.0")]
 
 namespace AngelSystemLoggerPro
 {
@@ -34,11 +34,15 @@ namespace AngelSystemLoggerPro
                 string arg = args[i].Trim().ToLowerInvariant();
                 if (arg == "--install-startup" || arg == "/install-startup" || arg == "/startup")
                 {
+                    settings.StartWithWindows = true;
+                    settings.Save();
                     StartupManager.SetStartupRegistry(exePath, true, settings.StartMinimizedToTray);
                     return 0;
                 }
                 if (arg == "--remove-startup" || arg == "/remove-startup" || arg == "/uninstall")
                 {
+                    settings.StartWithWindows = false;
+                    settings.Save();
                     StartupManager.SetStartupRegistry(exePath, false, false);
                     return 0;
                 }
@@ -52,10 +56,8 @@ namespace AngelSystemLoggerPro
                 }
             }
 
-            if (!StartupManager.IsRegisteredInStartup())
-            {
-                StartupManager.SetStartupRegistry(exePath, true, settings.StartMinimizedToTray);
-            }
+            // Respect the user's saved StartWithWindows preference (never force Startup back ON)
+            StartupManager.SetStartupRegistry(exePath, settings.StartWithWindows, settings.StartMinimizedToTray);
 
             bool createdNew = true;
             Mutex instanceMutex = null;

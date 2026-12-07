@@ -562,7 +562,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.4.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock Text='v3.5.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -1513,7 +1513,7 @@ namespace AngelSystemLoggerPro
 
             _ipMaskToggle.IsChecked = _settings.MaskIp;
             _deepBgToggle.IsChecked = _settings.DeepHiddenMode;
-            _startupToggle.IsChecked = StartupManager.IsRegisteredInStartup();
+            _startupToggle.IsChecked = _settings.StartWithWindows;
             UpdateSettingsButtonLabel();
 
             _settingsBtn.Click += (s, e) => OpenSettingsDialog();
@@ -1536,10 +1536,12 @@ namespace AngelSystemLoggerPro
             _startupToggle.Click += (s, e) =>
             {
                 bool enable = (_startupToggle.IsChecked == true);
+                _settings.StartWithWindows = enable;
+                _settings.Save();
                 StartupManager.SetStartupRegistry(_exePath, enable, _settings.StartMinimizedToTray);
                 AddSyntheticEvent("SECURITY", enable ? "STARTUP ON" : "STARTUP OFF",
                     enable ? "Angel Core Logger enabled in Windows Startup Apps" : "Angel Core Logger removed from Windows Startup Apps",
-                    "Updated HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                    "Saved permanently to settings.json & HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
                     "Path: " + _exePath,
                     enable ? "Success" : "Warning");
             };
@@ -2019,7 +2021,7 @@ namespace AngelSystemLoggerPro
                     this.Topmost = _settings.AlwaysOnTop;
                     _ipMaskToggle.IsChecked = _settings.MaskIp;
                     _deepBgToggle.IsChecked = _settings.DeepHiddenMode;
-                    _startupToggle.IsChecked = StartupManager.IsRegisteredInStartup();
+                    _startupToggle.IsChecked = _settings.StartWithWindows;
                     ApplyIpMaskToCollections();
                     UpdateSettingsButtonLabel();
                     ConfigureAutoPauseResumeTimer();
@@ -2031,6 +2033,7 @@ namespace AngelSystemLoggerPro
                 },
                 () => ExportFullReport(),
                 () => ExportFullPdfReport(),
+                () => ExportFullCsvReport(),
                 () =>
                 {
                     if (ProcessActionHelper.RestartAsAdministrator(_exePath))
@@ -2041,6 +2044,55 @@ namespace AngelSystemLoggerPro
                 },
                 () => CheckForUpdates(true));
             dlg.ShowDialog();
+        }
+
+        private static string CsvEscape(string val)
+        {
+            if (string.IsNullOrEmpty(val)) return "\"\"";
+            return "\"" + val.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+        }
+
+        private void ExportFullCsvReport()
+        {
+            try
+            {
+                Microsoft.Win32.SaveFileDialog sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Save Activity Log as CSV (Excel)",
+                    Filter = "CSV Spreadsheet (*.csv)|*.csv|All Files (*.*)|*.*",
+                    DefaultExt = ".csv",
+                    FileName = string.Format("AngelCoreActivity_{0:yyyy-MM-dd_HHmmss}.csv", DateTime.Now)
+                };
+                if (sfd.ShowDialog(this) != true) return;
+
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("Timestamp,Category,Badge,Verdict,VerdictReason,Title,Subtitle,ProcessName,PID,Publisher,Endpoint,ProcessPath,CommandLine");
+                foreach (ActivityEventItem ev in _allEvents)
+                {
+                    sb.AppendLine(string.Join(",", new[]
+                    {
+                        CsvEscape(ev.FullTime),
+                        CsvEscape(ev.Category),
+                        CsvEscape(ev.Badge),
+                        CsvEscape(ev.Verdict),
+                        CsvEscape(ev.VerdictReason),
+                        CsvEscape(ev.Title),
+                        CsvEscape(ev.Subtitle),
+                        CsvEscape(ev.ProcessName),
+                        ev.Pid.ToString(),
+                        CsvEscape(ev.Publisher),
+                        CsvEscape(ev.EndpointDisplay),
+                        CsvEscape(ev.ProcessPath),
+                        CsvEscape(IpPrivacyHelper.ApplyIpMask(ev.CommandLine, _settings.MaskIp))
+                    }));
+                }
+                File.WriteAllText(sfd.FileName, sb.ToString(), Encoding.UTF8);
+                ProcessActionHelper.OpenFileLocation(sfd.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not export CSV:\n" + ex.Message, "CSV Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void CheckForUpdates(bool showIfUpToDate)
