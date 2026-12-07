@@ -61,6 +61,12 @@ namespace AngelSystemLoggerPro
         public bool LogPowerPlanChanges { get; set; }
         public bool LogSystemTimeChanges { get; set; }
         public bool LogKernelDrivers { get; set; }
+        public bool LogCpuEveryPart { get; set; }
+        public bool LogGpuActivity { get; set; }
+        public bool LogDiskIoActivity { get; set; }
+        public bool LogNetBandwidth { get; set; }
+        public bool LogSystemToggles { get; set; }
+        public bool LogThermalSensors { get; set; }
 
         // Schedule, Quiet Hours & Security Alert settings
         public int BatteryIntervalMinutes { get; set; }
@@ -151,6 +157,12 @@ namespace AngelSystemLoggerPro
             LogPowerPlanChanges = true;
             LogSystemTimeChanges = true;
             LogKernelDrivers = true;
+            LogCpuEveryPart = true;
+            LogGpuActivity = true;
+            LogDiskIoActivity = true;
+            LogNetBandwidth = true;
+            LogSystemToggles = true;
+            LogThermalSensors = true;
 
             BatteryIntervalMinutes = 5;
             AutoPauseResumeEnabled = false;
@@ -314,6 +326,12 @@ namespace AngelSystemLoggerPro
                             s.LogPowerPlanChanges = ReadBool(d, "LogPowerPlanChanges", true);
                             s.LogSystemTimeChanges = ReadBool(d, "LogSystemTimeChanges", true);
                             s.LogKernelDrivers = ReadBool(d, "LogKernelDrivers", true);
+                            s.LogCpuEveryPart = ReadBool(d, "LogCpuEveryPart", true);
+                            s.LogGpuActivity = ReadBool(d, "LogGpuActivity", true);
+                            s.LogDiskIoActivity = ReadBool(d, "LogDiskIoActivity", true);
+                            s.LogNetBandwidth = ReadBool(d, "LogNetBandwidth", true);
+                            s.LogSystemToggles = ReadBool(d, "LogSystemToggles", true);
+                            s.LogThermalSensors = ReadBool(d, "LogThermalSensors", true);
 
                             s.BatteryIntervalMinutes = ReadInt(d, "BatteryIntervalMinutes", 5, 1);
                             s.AutoPauseResumeEnabled = ReadBool(d, "AutoPauseResumeEnabled", false);

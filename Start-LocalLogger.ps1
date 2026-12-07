@@ -81,6 +81,12 @@ $Settings = [ordered]@{
     LogPowerPlanChanges    = $true
     LogSystemTimeChanges   = $true
     LogKernelDrivers       = $true
+    LogCpuEveryPart        = $true
+    LogGpuActivity         = $true
+    LogDiskIoActivity      = $true
+    LogNetBandwidth        = $true
+    LogSystemToggles       = $true
+    LogThermalSensors      = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -142,6 +148,12 @@ function Sync-ExternalSettings {
                     if ($null -ne $raw.LogPowerPlanChanges)    { $Settings.LogPowerPlanChanges   = [bool]$raw.LogPowerPlanChanges }
                     if ($null -ne $raw.LogSystemTimeChanges)   { $Settings.LogSystemTimeChanges  = [bool]$raw.LogSystemTimeChanges }
                     if ($null -ne $raw.LogKernelDrivers)       { $Settings.LogKernelDrivers      = [bool]$raw.LogKernelDrivers }
+                    if ($null -ne $raw.LogCpuEveryPart)        { $Settings.LogCpuEveryPart       = [bool]$raw.LogCpuEveryPart }
+                    if ($null -ne $raw.LogGpuActivity)         { $Settings.LogGpuActivity        = [bool]$raw.LogGpuActivity }
+                    if ($null -ne $raw.LogDiskIoActivity)      { $Settings.LogDiskIoActivity     = [bool]$raw.LogDiskIoActivity }
+                    if ($null -ne $raw.LogNetBandwidth)        { $Settings.LogNetBandwidth       = [bool]$raw.LogNetBandwidth }
+                    if ($null -ne $raw.LogSystemToggles)       { $Settings.LogSystemToggles      = [bool]$raw.LogSystemToggles }
+                    if ($null -ne $raw.LogThermalSensors)      { $Settings.LogThermalSensors     = [bool]$raw.LogThermalSensors }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -2121,6 +2133,181 @@ public static class AngelClipProbe {
                     }
                 }
                 $script:SeenDrivers = $curDrv
+            }
+        } catch { }
+    }
+
+    # --- AL. Continuous CPU Full Telemetry (Load %, Clock MHz, Cores & Top Processes) ---
+    if ($Settings.LogCpuEveryPart -and ($LoopCounter % 20 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $cpuObj = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($cpuObj) {
+                $loadPct = [int]$cpuObj.LoadPercentage
+                $clkMhz  = [int]$cpuObj.CurrentClockSpeed
+                $cores   = [int]$cpuObj.NumberOfLogicalProcessors
+                $topList = @()
+                foreach ($tp in (Get-Process -ErrorAction SilentlyContinue | Sort-Object CPU -Descending | Select-Object -First 3)) {
+                    $topList += "$($tp.ProcessName) ($([math]::Round($tp.CPU,1))s)"
+                }
+                $topStr = $topList -join ", "
+                $lastLoad = if ($null -ne $script:LastFullCpuPct) { [int]$script:LastFullCpuPct } else { -100 }
+                $delta = [math]::Abs($loadPct - $lastLoad)
+                if ($ForceSnapshot -or $delta -ge 10 -or ($LoopCounter % 40 -eq 0)) {
+                    $script:LastFullCpuPct = $loadPct
+                    $sev = if ($loadPct -ge 80) { "Warning" } else { "Info" }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "CPU TELEMETRY" `
+                        -Title "CPU Load: $loadPct% @ $clkMhz MHz ($cores logical cores)" `
+                        -Subtitle "Top CPU processes: $topStr" `
+                        -Details "Processor: $($cpuObj.Name) | Load: $loadPct% | Clock: $clkMhz MHz" `
+                        -Severity $sev -Publisher "Hardware Telemetry" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- AM. GPU / Graphics Adapter Load & VRAM Telemetry ---
+    if ($Settings.LogGpuActivity -and ($LoopCounter % 24 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $gpuLoad = $null
+            $samples = (Get-Counter '\GPU Engine(*)\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples
+            if ($samples) {
+                $sumVal = 0.0
+                foreach ($sm in $samples) { $sumVal += [double]$sm.CookedValue }
+                $gpuLoad = [math]::Min(100, [math]::Round($sumVal, 1))
+            }
+            $gpuCard = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
+            $gpuName = if ($gpuCard -and $gpuCard.Name) { [string]$gpuCard.Name } else { "Display Adapter" }
+            $vramGb  = if ($gpuCard -and $gpuCard.AdapterRAM -gt 0) { [math]::Round($gpuCard.AdapterRAM / 1GB, 1) } else { 0 }
+            $lastGpu = if ($null -ne $script:LastGpuLoad) { [double]$script:LastGpuLoad } else { -100.0 }
+            $curVal  = if ($null -ne $gpuLoad) { [double]$gpuLoad } else { 0.0 }
+            if ($ForceSnapshot -or [math]::Abs($curVal - $lastGpu) -ge 12 -or ($LoopCounter % 48 -eq 0)) {
+                $script:LastGpuLoad = $curVal
+                $loadLabel = if ($null -ne $gpuLoad) { "$gpuLoad% active" } else { "Active" }
+                Emit-ActivityEvent -Category "SYSTEM" -Badge "GPU ACTIVITY" `
+                    -Title "GPU: $gpuName ($loadLabel)" `
+                    -Subtitle "Graphics adapter telemetry and display engine utilization" `
+                    -Details "Adapter: $gpuName | Load: $loadLabel | VRAM: $vramGb GB" `
+                    -Severity "Info" -Publisher "Hardware Telemetry" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AN. Disk Drive Read/Write I/O Throughput ---
+    if ($Settings.LogDiskIoActivity -and ($LoopCounter % 22 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $diskPerf = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($diskPerf) {
+                $readMb  = [math]::Round(([double]$diskPerf.DiskReadBytesPersec) / 1MB, 2)
+                $writeMb = [math]::Round(([double]$diskPerf.DiskWriteBytesPersec) / 1MB, 2)
+                $busyPct = [int]$diskPerf.PercentDiskTime
+                if ($ForceSnapshot -or $busyPct -ge 15 -or ($readMb + $writeMb) -ge 2.0 -or ($LoopCounter % 44 -eq 0)) {
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "DISK I/O" `
+                        -Title "Disk Activity: $busyPct% busy | Read $readMb MB/s | Write $writeMb MB/s" `
+                        -Subtitle "Physical disk storage read/write throughput across all drives" `
+                        -Details "Active Time: $busyPct% | Read: $readMb MB/s | Write: $writeMb MB/s | Queue: $($diskPerf.CurrentDiskQueueLength)" `
+                        -Severity $(if ($busyPct -ge 85) { "Warning" } else { "Info" }) -Publisher "Hardware Telemetry" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- AO. Network Adapter Bandwidth Throughput (Download / Upload) ---
+    if ($Settings.LogNetBandwidth -and ($LoopCounter % 22 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $nics = Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction SilentlyContinue
+            $rxBytes = 0.0; $txBytes = 0.0; $topNic = ""
+            $maxNicTotal = -1.0
+            foreach ($nic in $nics) {
+                $r = [double]$nic.BytesReceivedPersec
+                $t = [double]$nic.BytesSentPersec
+                $rxBytes += $r; $txBytes += $t
+                if (($r + $t) -gt $maxNicTotal) { $maxNicTotal = ($r + $t); $topNic = [string]$nic.Name }
+            }
+            $rxKb = [math]::Round($rxBytes / 1KB, 1)
+            $txKb = [math]::Round($txBytes / 1KB, 1)
+            if ($ForceSnapshot -or ($rxKb + $txKb) -ge 50 -or ($LoopCounter % 44 -eq 0)) {
+                Emit-ActivityEvent -Category "NETWORK" -Badge "NET BANDWIDTH" `
+                    -Title "Network Throughput: Down $rxKb KB/s | Up $txKb KB/s" `
+                    -Subtitle "Active interface: $topNic" `
+                    -Details "Download: $rxKb KB/s | Upload: $txKb KB/s | Primary NIC: $topNic" `
+                    -Severity "Info" -Publisher "Network Telemetry" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AP. Windows System Switches & ON/OFF Toggles (Dark Mode, Airplane, Game Mode, Transparency, Clipboard) ---
+    if ($Settings.LogSystemToggles -and ($LoopCounter % 5 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $swState = @{}
+            $pers = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" -ErrorAction SilentlyContinue
+            if ($pers) {
+                if ($null -ne $pers.AppsUseLightTheme)    { $swState["Windows Dark Mode (Apps)"]   = if ($pers.AppsUseLightTheme -eq 0) { "ON" } else { "OFF" } }
+                if ($null -ne $pers.SystemUsesLightTheme) { $swState["Windows Dark Mode (System)"] = if ($pers.SystemUsesLightTheme -eq 0) { "ON" } else { "OFF" } }
+                if ($null -ne $pers.EnableTransparency)   { $swState["Transparency Effects"]       = if ($pers.EnableTransparency -eq 1) { "ON" } else { "OFF" } }
+            }
+            $gm = Get-ItemProperty -Path "HKCU:\Software\Microsoft\GameBar" -ErrorAction SilentlyContinue
+            if ($gm -and $null -ne $gm.AutoGameModeEnabled) {
+                $swState["Windows Game Mode"] = if ($gm.AutoGameModeEnabled -eq 1) { "ON" } else { "OFF" }
+            }
+            $cb = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Clipboard" -ErrorAction SilentlyContinue
+            if ($cb -and $null -ne $cb.EnableClipboardHistory) {
+                $swState["Clipboard History"] = if ($cb.EnableClipboardHistory -eq 1) { "ON" } else { "OFF" }
+            }
+            $radio = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState" -ErrorAction SilentlyContinue
+            if ($radio -and $null -ne $radio.'(default)') {
+                $swState["Airplane Mode"] = if ($radio.'(default)' -eq 1) { "ON" } else { "OFF" }
+            }
+            $notif = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications" -ErrorAction SilentlyContinue
+            if ($notif -and $null -ne $notif.ToastEnabled) {
+                $swState["Windows Notifications"] = if ($notif.ToastEnabled -eq 1) { "ON" } else { "OFF" }
+            }
+
+            if ($null -eq $script:SeenSysToggles) {
+                $script:SeenSysToggles = $swState
+            } else {
+                foreach ($k in $swState.Keys) {
+                    if ($script:SeenSysToggles.ContainsKey($k) -and $script:SeenSysToggles[$k] -ne $swState[$k]) {
+                        $newVal = $swState[$k]
+                        $badgeLabel = if ($newVal -eq "ON") { "SWITCH ON" } else { "SWITCH OFF" }
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge $badgeLabel `
+                            -Title "Windows Toggle '$k' switched $newVal" `
+                            -Subtitle "System setting toggle changed from $($script:SeenSysToggles[$k]) to $newVal" `
+                            -Details "Switch: $k | Previous: $($script:SeenSysToggles[$k]) -> Current: $newVal" `
+                            -Severity "Info" -Publisher "Windows Settings" -IsSigned $true
+                    }
+                }
+                $script:SeenSysToggles = $swState
+            }
+        } catch { }
+    }
+
+    # --- AQ. Hardware Thermal & Temperature Sensors ---
+    if ($Settings.LogThermalSensors -and ($LoopCounter % 30 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $zones = Get-CimInstance -Namespace "root\WMI" -ClassName "MSAcpi_ThermalZoneTemperature" -ErrorAction SilentlyContinue
+            if ($zones) {
+                $temps = @()
+                $maxC = 0.0
+                foreach ($z in $zones) {
+                    if ($z.CurrentTemperature -gt 2000) {
+                        $c = [math]::Round(($z.CurrentTemperature / 10.0) - 273.15, 1)
+                        $f = [math]::Round(($c * 9.0 / 5.0) + 32.0, 1)
+                        if ($c -gt $maxC) { $maxC = $c }
+                        $temps += "${c}C (${f}F)"
+                    }
+                }
+                if ($temps.Count -gt 0) {
+                    $tempStr = $temps -join ", "
+                    $lastC = if ($null -ne $script:LastThermalMaxC) { [double]$script:LastThermalMaxC } else { -100.0 }
+                    if ($ForceSnapshot -or [math]::Abs($maxC - $lastC) -ge 4.0 -or ($LoopCounter % 60 -eq 0)) {
+                        $script:LastThermalMaxC = $maxC
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "THERMAL SENSOR" `
+                            -Title "System Thermal Zones: $tempStr" `
+                            -Subtitle "ACPI hardware temperature telemetry across motherboard/CPU zones" `
+                            -Details "Peak Temp: ${maxC}C | Zones: $tempStr" `
+                            -Severity $(if ($maxC -ge 85) { "Warning" } else { "Info" }) -Publisher "Hardware Telemetry" -IsSigned $true
+                    }
+                }
             }
         } catch { }
     }

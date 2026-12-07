@@ -601,7 +601,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.6.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.7.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -2127,8 +2127,22 @@ namespace AngelSystemLoggerPro
                 : "⚙ Settings";
         }
 
+        private Dictionary<string, bool> CaptureToggleSnapshot()
+        {
+            Dictionary<string, bool> snap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (PropertyInfo prop in typeof(AppSettings).GetProperties())
+            {
+                if (prop.PropertyType == typeof(bool) && prop.CanRead)
+                {
+                    try { snap[prop.Name] = (bool)prop.GetValue(_settings, null); } catch { }
+                }
+            }
+            return snap;
+        }
+
         private void OpenSettingsDialog()
         {
+            Dictionary<string, bool> beforeToggles = CaptureToggleSnapshot();
             SettingsDialog dlg = new SettingsDialog(this, _settings, _exePath,
                 () =>
                 {
@@ -2140,6 +2154,31 @@ namespace AngelSystemLoggerPro
                     UpdateSettingsButtonLabel();
                     ConfigureAutoPauseResumeTimer();
                     ApplyDisplayAndScheduleSettings();
+
+                    Dictionary<string, bool> afterToggles = CaptureToggleSnapshot();
+                    List<string> turnedOn = new List<string>();
+                    List<string> turnedOff = new List<string>();
+                    foreach (KeyValuePair<string, bool> kv in afterToggles)
+                    {
+                        bool prev;
+                        if (beforeToggles.TryGetValue(kv.Key, out prev) && prev != kv.Value)
+                        {
+                            string label = kv.Key.StartsWith("Log") ? kv.Key.Substring(3) : kv.Key;
+                            if (kv.Value) turnedOn.Add(label);
+                            else turnedOff.Add(label);
+                        }
+                    }
+                    if (turnedOn.Count > 0 || turnedOff.Count > 0)
+                    {
+                        string badge = (turnedOn.Count > 0 && turnedOff.Count == 0) ? "SWITCH ON"
+                            : (turnedOff.Count > 0 && turnedOn.Count == 0) ? "SWITCH OFF" : "SWITCHES UPDATED";
+                        string title = string.Format("Logging Toggles Updated ({0} ON, {1} OFF)", turnedOn.Count, turnedOff.Count);
+                        string sub = (turnedOn.Count > 0 ? "Turned ON: " + string.Join(", ", turnedOn.ToArray()) : "")
+                            + (turnedOn.Count > 0 && turnedOff.Count > 0 ? "  |  " : "")
+                            + (turnedOff.Count > 0 ? "Turned OFF: " + string.Join(", ", turnedOff.ToArray()) : "");
+                        AddSyntheticEvent("SYSTEM", badge, title, sub, "Saved to settings.json", "Info");
+                    }
+
                     foreach (ActivityEventItem ev in _allEvents) ThreatAnalyzer.EvaluateEvent(ev, _settings);
                     foreach (ActivityEventItem sec in _securityAlerts) ThreatAnalyzer.EvaluateEvent(sec, _settings);
                     if (_eventsView != null) _eventsView.Refresh();
