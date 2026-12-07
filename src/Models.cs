@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Web.Script.Serialization;
+using System.Windows;
 using System.Windows.Media;
 
 namespace AngelSystemLoggerPro
@@ -46,13 +47,47 @@ namespace AngelSystemLoggerPro
         public bool LogDriveStorage { get; set; }
         public bool LogPrinterActivity { get; set; }
         public bool LogBrowserDownloads { get; set; }
+        public bool LogCpuSpikes { get; set; }
+        public bool LogMemorySpikes { get; set; }
+        public bool LogUdpSockets { get; set; }
+        public bool LogHostsFileChanges { get; set; }
+        public bool LogProxyVpnChanges { get; set; }
+        public bool LogEnvVarChanges { get; set; }
+        public bool LogLocalUsersGroups { get; set; }
+        public bool LogRemoteDesktopSessions { get; set; }
+        public bool LogSharedFolders { get; set; }
+        public bool LogRecycleBinActivity { get; set; }
+        public bool LogRecentDocsActivity { get; set; }
+        public bool LogPowerPlanChanges { get; set; }
+        public bool LogSystemTimeChanges { get; set; }
+        public bool LogKernelDrivers { get; set; }
 
-        // Alternate / schedule & security alert settings
+        // Schedule, Quiet Hours & Security Alert settings
         public int BatteryIntervalMinutes { get; set; }
         public bool AutoPauseResumeEnabled { get; set; }
         public int AutoRunMinutes { get; set; }
         public int AutoPauseMinutes { get; set; }
+        public bool AutoPauseOnLowBattery { get; set; }
+        public int AutoClearMinutes { get; set; }
+        public bool QuietHoursEnabled { get; set; }
+        public int QuietStartHour { get; set; }
+        public int QuietEndHour { get; set; }
         public bool EnableSecurityNotifications { get; set; }
+
+        // Display & Appearance customization
+        public string AccentTheme { get; set; }
+        public int WindowOpacityPercent { get; set; }
+        public bool CompactCards { get; set; }
+        public bool Use12HourTime { get; set; }
+        public bool ShowSchematicCanvas { get; set; }
+        public bool ShowVitalsStrip { get; set; }
+        public bool ShowVerdictPills { get; set; }
+        public bool StartPaused { get; set; }
+        public bool RememberWindowBounds { get; set; }
+        public double WindowWidth { get; set; }
+        public double WindowHeight { get; set; }
+        public double WindowLeft { get; set; }
+        public double WindowTop { get; set; }
 
         // Persistent per-app verdicts remembered across relaunches: "SAFE", "SUSPICIOUS", "THREAT"
         public Dictionary<string, string> ProcessVerdicts { get; set; }
@@ -102,14 +137,47 @@ namespace AngelSystemLoggerPro
             LogDriveStorage = true;
             LogPrinterActivity = true;
             LogBrowserDownloads = true;
+            LogCpuSpikes = true;
+            LogMemorySpikes = true;
+            LogUdpSockets = true;
+            LogHostsFileChanges = true;
+            LogProxyVpnChanges = true;
+            LogEnvVarChanges = true;
+            LogLocalUsersGroups = true;
+            LogRemoteDesktopSessions = true;
+            LogSharedFolders = true;
+            LogRecycleBinActivity = true;
+            LogRecentDocsActivity = true;
+            LogPowerPlanChanges = true;
+            LogSystemTimeChanges = true;
+            LogKernelDrivers = true;
 
             BatteryIntervalMinutes = 5;
             AutoPauseResumeEnabled = false;
             AutoRunMinutes = 10;
             AutoPauseMinutes = 2;
+            AutoPauseOnLowBattery = false;
+            AutoClearMinutes = 0;
+            QuietHoursEnabled = false;
+            QuietStartHour = 22;
+            QuietEndHour = 7;
             EnableSecurityNotifications = true;
-            ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            AccentTheme = "#D5A449";
+            WindowOpacityPercent = 100;
+            CompactCards = false;
+            Use12HourTime = false;
+            ShowSchematicCanvas = true;
+            ShowVitalsStrip = true;
+            ShowVerdictPills = true;
+            StartPaused = false;
+            RememberWindowBounds = true;
+            WindowWidth = 0;
+            WindowHeight = 0;
+            WindowLeft = -1;
+            WindowTop = -1;
+
+            ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ExcludedProcesses = new List<string> { "AngelSystemLoggerPro", "Start-LocalLogger" };
         }
 
@@ -144,6 +212,20 @@ namespace AngelSystemLoggerPro
             if (d == null || !d.ContainsKey(key) || d[key] == null) return fallback;
             int v;
             return (int.TryParse(Convert.ToString(d[key]), out v) && v >= minVal) ? v : fallback;
+        }
+
+        private static double ReadDouble(Dictionary<string, object> d, string key, double fallback)
+        {
+            if (d == null || !d.ContainsKey(key) || d[key] == null) return fallback;
+            double v;
+            return double.TryParse(Convert.ToString(d[key]), out v) ? v : fallback;
+        }
+
+        private static string ReadString(Dictionary<string, object> d, string key, string fallback)
+        {
+            if (d == null || !d.ContainsKey(key) || d[key] == null) return fallback;
+            string v = Convert.ToString(d[key]);
+            return string.IsNullOrWhiteSpace(v) ? fallback : v.Trim();
         }
 
         public static AppSettings Load()
@@ -218,12 +300,45 @@ namespace AngelSystemLoggerPro
                             s.LogDriveStorage = ReadBool(d, "LogDriveStorage", true);
                             s.LogPrinterActivity = ReadBool(d, "LogPrinterActivity", true);
                             s.LogBrowserDownloads = ReadBool(d, "LogBrowserDownloads", true);
+                            s.LogCpuSpikes = ReadBool(d, "LogCpuSpikes", true);
+                            s.LogMemorySpikes = ReadBool(d, "LogMemorySpikes", true);
+                            s.LogUdpSockets = ReadBool(d, "LogUdpSockets", true);
+                            s.LogHostsFileChanges = ReadBool(d, "LogHostsFileChanges", true);
+                            s.LogProxyVpnChanges = ReadBool(d, "LogProxyVpnChanges", true);
+                            s.LogEnvVarChanges = ReadBool(d, "LogEnvVarChanges", true);
+                            s.LogLocalUsersGroups = ReadBool(d, "LogLocalUsersGroups", true);
+                            s.LogRemoteDesktopSessions = ReadBool(d, "LogRemoteDesktopSessions", true);
+                            s.LogSharedFolders = ReadBool(d, "LogSharedFolders", true);
+                            s.LogRecycleBinActivity = ReadBool(d, "LogRecycleBinActivity", true);
+                            s.LogRecentDocsActivity = ReadBool(d, "LogRecentDocsActivity", true);
+                            s.LogPowerPlanChanges = ReadBool(d, "LogPowerPlanChanges", true);
+                            s.LogSystemTimeChanges = ReadBool(d, "LogSystemTimeChanges", true);
+                            s.LogKernelDrivers = ReadBool(d, "LogKernelDrivers", true);
 
                             s.BatteryIntervalMinutes = ReadInt(d, "BatteryIntervalMinutes", 5, 1);
                             s.AutoPauseResumeEnabled = ReadBool(d, "AutoPauseResumeEnabled", false);
                             s.AutoRunMinutes = ReadInt(d, "AutoRunMinutes", 10, 1);
                             s.AutoPauseMinutes = ReadInt(d, "AutoPauseMinutes", 2, 1);
+                            s.AutoPauseOnLowBattery = ReadBool(d, "AutoPauseOnLowBattery", false);
+                            s.AutoClearMinutes = ReadInt(d, "AutoClearMinutes", 0, 0);
+                            s.QuietHoursEnabled = ReadBool(d, "QuietHoursEnabled", false);
+                            s.QuietStartHour = ReadInt(d, "QuietStartHour", 22, 0);
+                            s.QuietEndHour = ReadInt(d, "QuietEndHour", 7, 0);
                             s.EnableSecurityNotifications = ReadBool(d, "EnableSecurityNotifications", true);
+
+                            s.AccentTheme = ReadString(d, "AccentTheme", "#D5A449");
+                            s.WindowOpacityPercent = ReadInt(d, "WindowOpacityPercent", 100, 70);
+                            s.CompactCards = ReadBool(d, "CompactCards", false);
+                            s.Use12HourTime = ReadBool(d, "Use12HourTime", false);
+                            s.ShowSchematicCanvas = ReadBool(d, "ShowSchematicCanvas", true);
+                            s.ShowVitalsStrip = ReadBool(d, "ShowVitalsStrip", true);
+                            s.ShowVerdictPills = ReadBool(d, "ShowVerdictPills", true);
+                            s.StartPaused = ReadBool(d, "StartPaused", false);
+                            s.RememberWindowBounds = ReadBool(d, "RememberWindowBounds", true);
+                            s.WindowWidth = ReadDouble(d, "WindowWidth", 0);
+                            s.WindowHeight = ReadDouble(d, "WindowHeight", 0);
+                            s.WindowLeft = ReadDouble(d, "WindowLeft", -1);
+                            s.WindowTop = ReadDouble(d, "WindowTop", -1);
 
                             s.ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                             if (d.ContainsKey("ProcessVerdicts") && d["ProcessVerdicts"] is Dictionary<string, object>)
@@ -476,6 +591,52 @@ namespace AngelSystemLoggerPro
                 if (_verdict == "TRUSTED") return "✓ TRUSTED";
                 return "✓ GOOD";
             }
+        }
+
+        private bool _showVerdictPill = true;
+        public bool ShowVerdictPill
+        {
+            get { return _showVerdictPill; }
+            set
+            {
+                if (_showVerdictPill != value)
+                {
+                    _showVerdictPill = value;
+                    OnPropertyChanged("ShowVerdictPill");
+                    OnPropertyChanged("VerdictPillVisibility");
+                }
+            }
+        }
+
+        public Visibility VerdictPillVisibility
+        {
+            get { return _showVerdictPill ? Visibility.Visible : Visibility.Collapsed; }
+        }
+
+        private bool _isCompact = false;
+        public bool IsCompact
+        {
+            get { return _isCompact; }
+            set
+            {
+                if (_isCompact != value)
+                {
+                    _isCompact = value;
+                    OnPropertyChanged("IsCompact");
+                    OnPropertyChanged("DetailsVisibility");
+                    OnPropertyChanged("CardInnerPadding");
+                }
+            }
+        }
+
+        public Visibility DetailsVisibility
+        {
+            get { return _isCompact ? Visibility.Collapsed : Visibility.Visible; }
+        }
+
+        public Thickness CardInnerPadding
+        {
+            get { return _isCompact ? new Thickness(0) : new Thickness(0, 2, 0, 2); }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

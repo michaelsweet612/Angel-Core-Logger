@@ -34,16 +34,33 @@ namespace AngelSystemLoggerPro
         private CheckBox _chkLogUsb, _chkLogAudioBt, _chkLogWifi, _chkLogClipboard;
         private CheckBox _chkLogUserFiles, _chkLogInstalledApps, _chkLogWinUpdates, _chkLogDisplay;
         private CheckBox _chkLogFirewall, _chkLogDefender, _chkLogPowerSleep, _chkLogDrives, _chkLogPrinters, _chkLogDownloads;
+        private CheckBox _chkLogCpuSpikes, _chkLogMemorySpikes, _chkLogUdpSockets, _chkLogHostsFile, _chkLogProxyVpn;
+        private CheckBox _chkLogEnvVar, _chkLogLocalUsers, _chkLogRdp, _chkLogSharedFolders, _chkLogRecycleBin;
+        private CheckBox _chkLogRecentDocs, _chkLogPowerPlan, _chkLogSystemTime, _chkLogKernelDrivers;
         private CheckBox[] _allModuleChecks;
 
-        // Alternate battery & auto-pause/resume schedule + security notifications
+        // Alternate battery, schedules, quiet hours & security notifications
         private ComboBox _batteryIntervalCombo;
         private CheckBox _autoPauseResumeCheck;
         private ComboBox _autoRunMinCombo;
         private ComboBox _autoPauseMinCombo;
+        private CheckBox _autoPauseLowBatteryCheck;
+        private ComboBox _autoClearCombo;
+        private CheckBox _quietHoursCheck;
+        private ComboBox _quietStartCombo;
+        private ComboBox _quietEndCombo;
         private CheckBox _enableSecurityNotifCheck;
 
-        // General & display controls
+        // Display, theme, layout & general controls
+        private ComboBox _accentThemeCombo;
+        private ComboBox _opacityCombo;
+        private CheckBox _compactCardsCheck;
+        private CheckBox _use12HourTimeCheck;
+        private CheckBox _showSchematicCheck;
+        private CheckBox _showVitalsStripCheck;
+        private CheckBox _showVerdictPillsCheck;
+        private CheckBox _startPausedCheck;
+        private CheckBox _rememberBoundsCheck;
         private CheckBox _startWithWindowsCheck;
         private CheckBox _startMinCheck;
         private CheckBox _closeToTrayCheck;
@@ -180,7 +197,7 @@ namespace AngelSystemLoggerPro
                 <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                     <TextBlock Text='Global Settings &amp; Personalization' Foreground='#F4F4F5' FontSize='14' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.3.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.6.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                 </StackPanel>
                 <Button x:Name='DlgCloseX' Content='✕' Width='32' Height='28' HorizontalAlignment='Right' VerticalAlignment='Center'
@@ -203,7 +220,7 @@ namespace AngelSystemLoggerPro
                 <!-- TAB 1: PULL-DOWN MULTI-SELECT LOGGING MODULES -->
                 <StackPanel x:Name='PanelModules' Visibility='Visible'>
                     <TextBlock Text='PERSONALIZE WHAT GETS LOGGED (MULTI-SELECT PULL-DOWN)' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,6'/>
-                    <TextBlock Text='Click the pull-down menu below to multi-select any combination of system features, or use Activate Everything to monitor the entire computer.'
+                    <TextBlock Text='Click the pull-down menu below to multi-select any combination of 40 live Windows telemetry modules, or use Activate Everything to monitor the entire computer.'
                                Foreground='#A1A1AA' FontSize='12' TextWrapping='Wrap' Margin='0,0,0,10'/>
 
                     <WrapPanel Margin='0,0,0,10'>
@@ -225,51 +242,67 @@ namespace AngelSystemLoggerPro
                                 </Border>
                             </ControlTemplate>
                         </ToggleButton.Template>
-                        <TextBlock x:Name='ModulesSummaryText' Text='26 of 26 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
+                        <TextBlock x:Name='ModulesSummaryText' Text='40 of 40 Logging Modules Selected' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold'/>
                     </ToggleButton>
 
-                    <!-- Expandable Multi-Select Checklist Panel (26 Windows Modules + Search Filter) -->
+                    <!-- Expandable Multi-Select Checklist Panel (40 Windows Modules + Search Filter) -->
                     <Border x:Name='ModulesDropdownPanel' Background='#1F1F26' BorderBrush='#343440' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                         <StackPanel>
                             <Border Background='#151519' BorderBrush='#30303B' BorderThickness='1' CornerRadius='6' Height='30' Margin='0,0,0,10'>
                                 <Grid>
-                                    <TextBlock x:Name='ModulesFilterHint' Text='Filter 26 modules (e.g. battery, firewall, usb, clipboard)...' Foreground='#52525B' FontSize='11.5' VerticalAlignment='Center' Margin='9,0,0,0' IsHitTestVisible='False'/>
+                                    <TextBlock x:Name='ModulesFilterHint' Text='Filter 40 modules (e.g. cpu, hosts, vpn, battery, firewall, usb, drivers)...' Foreground='#52525B' FontSize='11.5' VerticalAlignment='Center' Margin='9,0,0,0' IsHitTestVisible='False'/>
                                     <TextBox x:Name='ModulesFilterBox' Background='Transparent' Foreground='#F4F4F5' CaretBrush='#D5A449' BorderThickness='0' Padding='9,0' VerticalContentAlignment='Center' FontSize='12'/>
                                 </Grid>
                             </Border>
 
-                            <TextBlock Text='PROCESSES, APPS &amp; WINDOWS' Foreground='#D5A449' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <TextBlock Text='PROCESSES, PERFORMANCE, APPS &amp; WINDOWS' Foreground='#D5A449' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogHidden' Content='Hidden Background Processes &amp; Silent Scripts (svchost, PowerShell, cmd, helpers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogApps' Content='Visible Desktop Apps &amp; Active Window / Browser Tab Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
-                            <CheckBox x:Name='ChkLogInstalledApps' Content='Software Installs &amp; Uninstalls (Windows Installed Apps Registry)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+                            <CheckBox x:Name='ChkLogInstalledApps' Content='Software Installs &amp; Uninstalls (Windows Installed Apps Registry)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogCpuSpikes' Content='CPU Load Spikes &amp; Top Culprit Process Detection (&gt;85% CPU)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogMemorySpikes' Content='Memory / RAM Pressure Spikes &amp; Top Consumer Detection (&gt;85% RAM)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='NETWORK, WI-FI, FIREWALL &amp; DNS' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <TextBlock Text='NETWORK, WI-FI, PROXY, HOSTS, FIREWALL &amp; DNS' Foreground='#34D399' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogNetwork' Content='Outbound External Network Connections (TCP sockets &amp; remote endpoints)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogUdpSockets' Content='UDP Network Endpoints &amp; Streaming / Discovery Sockets' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogListening' Content='Newly Opened Local Listening Ports' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogDns' Content='DNS Lookups &amp; Background Telemetry Domains' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogWifi' Content='Wi-Fi, Ethernet &amp; VPN Network Adapter Link Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
-                            <CheckBox x:Name='ChkLogFirewall' Content='Windows Firewall Profile State Changes (Domain / Private / Public)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+                            <CheckBox x:Name='ChkLogProxyVpn' Content='Windows System Proxy &amp; Auto-Config URL Changes (WinINET)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogHostsFile' Content='Windows Hosts File Modifications (drivers\etc\hosts hijack guard)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogFirewall' Content='Windows Firewall Profile State Changes (Domain / Private / Public)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogSharedFolders' Content='SMB Network Shared Folders Added or Removed (Win32_Share)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
                             <TextBlock Text='HARDWARE, POWER, STORAGE, DISPLAY &amp; PERIPHERALS' Foreground='#60A5FA' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogBattery' Content='Battery Percentage, Charging &amp; Power Adapter State Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogPowerSleep' Content='System Sleep, Wake &amp; Kernel Power Transitions' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogPowerPlan' Content='Windows Power Plan Switches (Balanced / High Performance / Saver)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogUsb' Content='USB, Storage &amp; Plug-and-Play Hardware Connected / Disconnected' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogDrives' Content='Logical Drive / USB Volume Mounts &amp; Ejects' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogAudioBt' Content='Audio Output/Input &amp; Bluetooth Device Connections' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogDisplay' Content='Display / Monitor Attachments &amp; Resolution Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogPrinters' Content='Printer &amp; Print Spooler Document Jobs' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
 
-                            <TextBlock Text='SECURITY, PRIVACY, FILES, NOTIFICATIONS &amp; WINDOWS OS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
-                            <CheckBox x:Name='ChkLogDefender' Content='Windows Defender Real-Time Antivirus Protection Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
-                            <CheckBox x:Name='ChkLogPrivacy' Content='Microphone, Webcam &amp; Location Hardware Access (Windows ConsentStore)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <TextBlock Text='FILES, DOWNLOADS, CLIPBOARD &amp; USER ACTIVITY' Foreground='#C084FC' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
                             <CheckBox x:Name='ChkLogClipboard' Content='Clipboard Copy Activity (Privacy-Safe Metadata: App &amp; Type Only)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogNotifications' Content='Windows Notification Popups &amp; Source App Detection' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogDownloads' Content='All Browser &amp; App Downloads (PDF, ZIP, Installers, Images, Docs)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogUserFiles' Content='Desktop &amp; Documents File Creations &amp; Modifications' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogFileDrops' Content='Executable &amp; Script File Drops in Temp / Downloads (.exe, .dll, .ps1, .msi)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogRecycleBin' Content='Recycle Bin File Deletions &amp; Empties' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogRecentDocs' Content='Windows Recent Documents &amp; Quick Access File Opens' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,9'/>
+
+                            <TextBlock Text='SECURITY, PRIVACY, ACCOUNTS, KERNEL &amp; WINDOWS OS' Foreground='#F87171' FontSize='9.5' FontWeight='Bold' Margin='0,0,0,6'/>
+                            <CheckBox x:Name='ChkLogDefender' Content='Windows Defender Real-Time Antivirus Protection Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogPrivacy' Content='Microphone, Webcam &amp; Location Hardware Access (Windows ConsentStore)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogStartup' Content='Windows Startup / Registry Persistence Additions (HKCU Run / RunOnce)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogTasks' Content='Windows Scheduled Tasks (Silent background task triggers)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogServices' Content='Windows Service Start / Stop State Transitions' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogKernelDrivers' Content='Windows Kernel Drivers Loaded / Stopped (Win32_SystemDriver)' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogLocalUsers' Content='Local Windows User Account Additions &amp; Removals' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogRdp' Content='Remote Desktop (RDP) &amp; Interactive Console Session Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogEnvVar' Content='User &amp; System Environment Variable / PATH Modifications' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
+                            <CheckBox x:Name='ChkLogSystemTime' Content='System Timezone &amp; Clock Configuration Changes' Foreground='#E4E4E7' FontSize='12.2' Margin='0,0,0,5'/>
                             <CheckBox x:Name='ChkLogWinUpdates' Content='Windows Event Log Alerts (App Crashes, System Errors &amp; Warnings)' Foreground='#E4E4E7' FontSize='12.2'/>
                         </StackPanel>
                     </Border>
@@ -300,14 +333,14 @@ namespace AngelSystemLoggerPro
                     </Border>
                 </StackPanel>
 
-                <!-- TAB 2: SCHEDULE, BEHAVIOR & DISPLAY -->
+                <!-- TAB 2: SCHEDULE, AUTOMATION, THEME & DISPLAY -->
                 <StackPanel x:Name='PanelGeneral' Visibility='Collapsed'>
-                    <TextBlock Text='AUTO-PAUSE &amp; RESUME SCHEDULE (ALTERNATE LOGGING CYCLE)' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
+                    <TextBlock Text='AUTOMATION, TIMEOUT CYCLE &amp; QUIET HOURS' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
                     <Border Background='#202026' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
                         <StackPanel>
                             <CheckBox x:Name='AutoPauseResumeCheck' Content='Automatically stop (pause) logging after a set time, then resume and repeat'
                                       Foreground='#E4E4E7' FontSize='12.5' Margin='0,0,0,10'/>
-                            <Grid>
+                            <Grid Margin='0,0,0,12'>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='*'/>
                                     <ColumnDefinition Width='12'/>
@@ -316,11 +349,14 @@ namespace AngelSystemLoggerPro
                                 <StackPanel Grid.Column='0'>
                                     <TextBlock Text='Stop / Pause After Running For:' Foreground='#A1A1AA' FontSize='11.5' Margin='0,0,0,4'/>
                                     <ComboBox x:Name='AutoRunMinCombo' Height='30' FontSize='12'>
+                                        <ComboBoxItem Content='1 minute' Tag='1'/>
+                                        <ComboBoxItem Content='2 minutes' Tag='2'/>
                                         <ComboBoxItem Content='5 minutes' Tag='5'/>
                                         <ComboBoxItem Content='10 minutes (Default)' Tag='10'/>
                                         <ComboBoxItem Content='15 minutes' Tag='15'/>
                                         <ComboBoxItem Content='30 minutes' Tag='30'/>
-                                        <ComboBoxItem Content='60 minutes' Tag='60'/>
+                                        <ComboBoxItem Content='60 minutes (1 hr)' Tag='60'/>
+                                        <ComboBoxItem Content='120 minutes (2 hrs)' Tag='120'/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column='2'>
@@ -331,9 +367,110 @@ namespace AngelSystemLoggerPro
                                         <ComboBoxItem Content='5 minutes' Tag='5'/>
                                         <ComboBoxItem Content='10 minutes' Tag='10'/>
                                         <ComboBoxItem Content='15 minutes' Tag='15'/>
+                                        <ComboBoxItem Content='30 minutes' Tag='30'/>
+                                        <ComboBoxItem Content='60 minutes (1 hr)' Tag='60'/>
                                     </ComboBox>
                                 </StackPanel>
                             </Grid>
+
+                            <CheckBox x:Name='AutoPauseLowBatteryCheck' Content='Auto-pause logging if laptop battery drops below 15% while unplugged'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,10'/>
+
+                            <Grid Margin='0,0,0,12'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='210'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0' VerticalAlignment='Center'>
+                                    <TextBlock Text='Auto-Clear Live Feed Schedule' Foreground='#F4F4F5' FontSize='12.3' FontWeight='SemiBold'/>
+                                    <TextBlock Text='Automatically clears old in-memory feed cards on a recurring timer.' Foreground='#A1A1AA' FontSize='11'/>
+                                </StackPanel>
+                                <ComboBox x:Name='AutoClearCombo' Grid.Column='1' Height='30' VerticalAlignment='Center' FontSize='12'>
+                                    <ComboBoxItem Content='Never (Keep until buffer limit)' Tag='0'/>
+                                    <ComboBoxItem Content='Every 30 minutes' Tag='30'/>
+                                    <ComboBoxItem Content='Every 1 hour' Tag='60'/>
+                                    <ComboBoxItem Content='Every 4 hours' Tag='240'/>
+                                    <ComboBoxItem Content='Every 24 hours' Tag='1440'/>
+                                </ComboBox>
+                            </Grid>
+
+                            <CheckBox x:Name='QuietHoursCheck' Content='Enable Quiet Hours (suppress Windows security popup notifications during quiet window)'
+                                      Foreground='#FBBF24' FontSize='12.3' Margin='0,0,0,8'/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='12'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0'>
+                                    <TextBlock Text='Quiet Hours Start:' Foreground='#A1A1AA' FontSize='11.5' Margin='0,0,0,4'/>
+                                    <ComboBox x:Name='QuietStartCombo' Height='30' FontSize='12'>
+                                        <ComboBoxItem Content='20:00 (8:00 PM)' Tag='20'/>
+                                        <ComboBoxItem Content='21:00 (9:00 PM)' Tag='21'/>
+                                        <ComboBoxItem Content='22:00 (10:00 PM - Default)' Tag='22'/>
+                                        <ComboBoxItem Content='23:00 (11:00 PM)' Tag='23'/>
+                                        <ComboBoxItem Content='00:00 (12:00 AM)' Tag='0'/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column='2'>
+                                    <TextBlock Text='Quiet Hours End:' Foreground='#A1A1AA' FontSize='11.5' Margin='0,0,0,4'/>
+                                    <ComboBox x:Name='QuietEndCombo' Height='30' FontSize='12'>
+                                        <ComboBoxItem Content='05:00 (5:00 AM)' Tag='5'/>
+                                        <ComboBoxItem Content='06:00 (6:00 AM)' Tag='6'/>
+                                        <ComboBoxItem Content='07:00 (7:00 AM - Default)' Tag='7'/>
+                                        <ComboBoxItem Content='08:00 (8:00 AM)' Tag='8'/>
+                                        <ComboBoxItem Content='09:00 (9:00 AM)' Tag='9'/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text='DISPLAY, ACCENT THEME &amp; LAYOUT CUSTOMIZATION' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
+                    <Border Background='#202026' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
+                        <StackPanel>
+                            <Grid Margin='0,0,0,12'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='12'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0'>
+                                    <TextBlock Text='Accent Color Theme:' Foreground='#A1A1AA' FontSize='11.5' Margin='0,0,0,4'/>
+                                    <ComboBox x:Name='AccentThemeCombo' Height='30' FontSize='12'>
+                                        <ComboBoxItem Content='Gold Classic (#D5A449)' Tag='#D5A449'/>
+                                        <ComboBoxItem Content='Emerald Cyber (#34D399)' Tag='#34D399'/>
+                                        <ComboBoxItem Content='Electric Blue (#60A5FA)' Tag='#60A5FA'/>
+                                        <ComboBoxItem Content='Violet Pulse (#C084FC)' Tag='#C084FC'/>
+                                        <ComboBoxItem Content='Crimson Alert (#F87171)' Tag='#F87171'/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column='2'>
+                                    <TextBlock Text='Main Window Opacity:' Foreground='#A1A1AA' FontSize='11.5' Margin='0,0,0,4'/>
+                                    <ComboBox x:Name='OpacityCombo' Height='30' FontSize='12'>
+                                        <ComboBoxItem Content='100% (Solid - Default)' Tag='100'/>
+                                        <ComboBoxItem Content='95% (Subtle Glass)' Tag='95'/>
+                                        <ComboBoxItem Content='90% (Translucent)' Tag='90'/>
+                                        <ComboBoxItem Content='85% (See-Through)' Tag='85'/>
+                                        <ComboBoxItem Content='80% (Overlay Mode)' Tag='80'/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <CheckBox x:Name='CompactCardsCheck' Content='Use Compact Feed Cards (tighter spacing to fit more events on screen)'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='Use12HourTimeCheck' Content='Use 12-hour clock format (AM/PM) for live event timestamps'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='ShowSchematicCheck' Content='Show Live Telemetry Schematic graphic next to the 5 filter cards'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='ShowVitalsStripCheck' Content='Show live CPU / RAM / Battery vitals strip in top status bar'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='ShowVerdictPillsCheck' Content='Show security verdict badges (SAFE / SUSPICIOUS / THREAT) on event cards'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='StartPausedCheck' Content='Start Angel Core Logger in Paused state until manually resumed'
+                                      Foreground='#E4E4E7' FontSize='12.3' Margin='0,0,0,8'/>
+                            <CheckBox x:Name='RememberBoundsCheck' Content='Remember window size and screen position across relaunches'
+                                      Foreground='#E4E4E7' FontSize='12.3'/>
                         </StackPanel>
                     </Border>
 
@@ -375,9 +512,11 @@ namespace AngelSystemLoggerPro
                                 <TextBlock Text='Lower interval catches ultra-short spawns; higher saves CPU.' Foreground='#A1A1AA' FontSize='11'/>
                             </StackPanel>
                             <ComboBox x:Name='PollSpeedCombo' Grid.Row='0' Grid.Column='1' Height='30' VerticalAlignment='Center' FontSize='12'>
+                                <ComboBoxItem Content='Ultra (250 ms)' Tag='250'/>
                                 <ComboBoxItem Content='Fast (500 ms)' Tag='500'/>
                                 <ComboBoxItem Content='Balanced (900 ms)' Tag='900'/>
                                 <ComboBoxItem Content='Eco / Low CPU (2000 ms)' Tag='2000'/>
+                                <ComboBoxItem Content='Battery Saver (5000 ms)' Tag='5000'/>
                             </ComboBox>
 
                             <StackPanel Grid.Row='2' Grid.Column='0' VerticalAlignment='Center'>
@@ -389,6 +528,7 @@ namespace AngelSystemLoggerPro
                                 <ComboBoxItem Content='800 events (Default)' Tag='800'/>
                                 <ComboBoxItem Content='1500 events' Tag='1500'/>
                                 <ComboBoxItem Content='3000 events' Tag='3000'/>
+                                <ComboBoxItem Content='5000 events (Deep History)' Tag='5000'/>
                             </ComboBox>
                         </Grid>
                     </Border>
@@ -543,14 +683,28 @@ namespace AngelSystemLoggerPro
             _chkLogDrives = (CheckBox)root.FindName("ChkLogDrives");
             _chkLogPrinters = (CheckBox)root.FindName("ChkLogPrinters");
             _chkLogDownloads = (CheckBox)root.FindName("ChkLogDownloads");
+            _chkLogCpuSpikes = (CheckBox)root.FindName("ChkLogCpuSpikes");
+            _chkLogMemorySpikes = (CheckBox)root.FindName("ChkLogMemorySpikes");
+            _chkLogUdpSockets = (CheckBox)root.FindName("ChkLogUdpSockets");
+            _chkLogHostsFile = (CheckBox)root.FindName("ChkLogHostsFile");
+            _chkLogProxyVpn = (CheckBox)root.FindName("ChkLogProxyVpn");
+            _chkLogEnvVar = (CheckBox)root.FindName("ChkLogEnvVar");
+            _chkLogLocalUsers = (CheckBox)root.FindName("ChkLogLocalUsers");
+            _chkLogRdp = (CheckBox)root.FindName("ChkLogRdp");
+            _chkLogSharedFolders = (CheckBox)root.FindName("ChkLogSharedFolders");
+            _chkLogRecycleBin = (CheckBox)root.FindName("ChkLogRecycleBin");
+            _chkLogRecentDocs = (CheckBox)root.FindName("ChkLogRecentDocs");
+            _chkLogPowerPlan = (CheckBox)root.FindName("ChkLogPowerPlan");
+            _chkLogSystemTime = (CheckBox)root.FindName("ChkLogSystemTime");
+            _chkLogKernelDrivers = (CheckBox)root.FindName("ChkLogKernelDrivers");
 
             _allModuleChecks = new[]
             {
-                _chkLogHidden, _chkLogApps, _chkLogInstalledApps,
-                _chkLogNetwork, _chkLogListening, _chkLogDns, _chkLogWifi, _chkLogFirewall,
-                _chkLogBattery, _chkLogPowerSleep, _chkLogUsb, _chkLogDrives, _chkLogAudioBt, _chkLogDisplay, _chkLogPrinters,
-                _chkLogDefender, _chkLogPrivacy, _chkLogClipboard, _chkLogNotifications, _chkLogDownloads, _chkLogUserFiles,
-                _chkLogFileDrops, _chkLogStartup, _chkLogTasks, _chkLogServices, _chkLogWinUpdates
+                _chkLogHidden, _chkLogApps, _chkLogInstalledApps, _chkLogCpuSpikes, _chkLogMemorySpikes,
+                _chkLogNetwork, _chkLogUdpSockets, _chkLogListening, _chkLogDns, _chkLogWifi, _chkLogProxyVpn, _chkLogHostsFile, _chkLogFirewall, _chkLogSharedFolders,
+                _chkLogBattery, _chkLogPowerSleep, _chkLogPowerPlan, _chkLogUsb, _chkLogDrives, _chkLogAudioBt, _chkLogDisplay, _chkLogPrinters,
+                _chkLogClipboard, _chkLogNotifications, _chkLogDownloads, _chkLogUserFiles, _chkLogFileDrops, _chkLogRecycleBin, _chkLogRecentDocs,
+                _chkLogDefender, _chkLogPrivacy, _chkLogStartup, _chkLogTasks, _chkLogServices, _chkLogKernelDrivers, _chkLogLocalUsers, _chkLogRdp, _chkLogEnvVar, _chkLogSystemTime, _chkLogWinUpdates
             };
             foreach (CheckBox cb in _allModuleChecks)
             {
@@ -576,16 +730,22 @@ namespace AngelSystemLoggerPro
             {
                 SetAllModules(false);
                 _chkLogNetwork.IsChecked = true;
+                _chkLogUdpSockets.IsChecked = true;
                 _chkLogListening.IsChecked = true;
                 _chkLogDns.IsChecked = true;
                 _chkLogWifi.IsChecked = true;
+                _chkLogProxyVpn.IsChecked = true;
+                _chkLogHostsFile.IsChecked = true;
                 _chkLogFirewall.IsChecked = true;
+                _chkLogSharedFolders.IsChecked = true;
                 _chkLogDefender.IsChecked = true;
                 _chkLogPrivacy.IsChecked = true;
                 _chkLogClipboard.IsChecked = true;
                 _chkLogNotifications.IsChecked = true;
                 _chkLogFileDrops.IsChecked = true;
                 _chkLogStartup.IsChecked = true;
+                _chkLogRdp.IsChecked = true;
+                _chkLogLocalUsers.IsChecked = true;
                 UpdateModulesSummaryText();
             };
             ((Button)root.FindName("PresetMinimalBtn")).Click += (s, e) =>
@@ -596,6 +756,7 @@ namespace AngelSystemLoggerPro
                 _chkLogBattery.IsChecked = true;
                 _chkLogDefender.IsChecked = true;
                 _chkLogFirewall.IsChecked = true;
+                _chkLogHostsFile.IsChecked = true;
                 _chkLogFileDrops.IsChecked = true;
                 _chkLogStartup.IsChecked = true;
                 UpdateModulesSummaryText();
@@ -604,10 +765,26 @@ namespace AngelSystemLoggerPro
             _batteryIntervalCombo = (ComboBox)root.FindName("BatteryIntervalCombo");
             _enableSecurityNotifCheck = (CheckBox)root.FindName("EnableSecurityNotifCheck");
 
-            // Schedule & General controls
+            // Schedule, Automation & Display controls
             _autoPauseResumeCheck = (CheckBox)root.FindName("AutoPauseResumeCheck");
             _autoRunMinCombo = (ComboBox)root.FindName("AutoRunMinCombo");
             _autoPauseMinCombo = (ComboBox)root.FindName("AutoPauseMinCombo");
+            _autoPauseLowBatteryCheck = (CheckBox)root.FindName("AutoPauseLowBatteryCheck");
+            _autoClearCombo = (ComboBox)root.FindName("AutoClearCombo");
+            _quietHoursCheck = (CheckBox)root.FindName("QuietHoursCheck");
+            _quietStartCombo = (ComboBox)root.FindName("QuietStartCombo");
+            _quietEndCombo = (ComboBox)root.FindName("QuietEndCombo");
+
+            _accentThemeCombo = (ComboBox)root.FindName("AccentThemeCombo");
+            _opacityCombo = (ComboBox)root.FindName("OpacityCombo");
+            _compactCardsCheck = (CheckBox)root.FindName("CompactCardsCheck");
+            _use12HourTimeCheck = (CheckBox)root.FindName("Use12HourTimeCheck");
+            _showSchematicCheck = (CheckBox)root.FindName("ShowSchematicCheck");
+            _showVitalsStripCheck = (CheckBox)root.FindName("ShowVitalsStripCheck");
+            _showVerdictPillsCheck = (CheckBox)root.FindName("ShowVerdictPillsCheck");
+            _startPausedCheck = (CheckBox)root.FindName("StartPausedCheck");
+            _rememberBoundsCheck = (CheckBox)root.FindName("RememberBoundsCheck");
+
             _startWithWindowsCheck = (CheckBox)root.FindName("StartWithWindowsCheck");
             _startMinCheck = (CheckBox)root.FindName("StartMinCheck");
             _closeToTrayCheck = (CheckBox)root.FindName("CloseToTrayCheck");
@@ -779,14 +956,43 @@ namespace AngelSystemLoggerPro
             _chkLogDrives.IsChecked = _settings.LogDriveStorage;
             _chkLogPrinters.IsChecked = _settings.LogPrinterActivity;
             _chkLogDownloads.IsChecked = _settings.LogBrowserDownloads;
+            _chkLogCpuSpikes.IsChecked = _settings.LogCpuSpikes;
+            _chkLogMemorySpikes.IsChecked = _settings.LogMemorySpikes;
+            _chkLogUdpSockets.IsChecked = _settings.LogUdpSockets;
+            _chkLogHostsFile.IsChecked = _settings.LogHostsFileChanges;
+            _chkLogProxyVpn.IsChecked = _settings.LogProxyVpnChanges;
+            _chkLogEnvVar.IsChecked = _settings.LogEnvVarChanges;
+            _chkLogLocalUsers.IsChecked = _settings.LogLocalUsersGroups;
+            _chkLogRdp.IsChecked = _settings.LogRemoteDesktopSessions;
+            _chkLogSharedFolders.IsChecked = _settings.LogSharedFolders;
+            _chkLogRecycleBin.IsChecked = _settings.LogRecycleBinActivity;
+            _chkLogRecentDocs.IsChecked = _settings.LogRecentDocsActivity;
+            _chkLogPowerPlan.IsChecked = _settings.LogPowerPlanChanges;
+            _chkLogSystemTime.IsChecked = _settings.LogSystemTimeChanges;
+            _chkLogKernelDrivers.IsChecked = _settings.LogKernelDrivers;
             UpdateModulesSummaryText();
 
             SelectComboByTag(_batteryIntervalCombo, _settings.BatteryIntervalMinutes.ToString(), 1);
             _enableSecurityNotifCheck.IsChecked = _settings.EnableSecurityNotifications;
 
             _autoPauseResumeCheck.IsChecked = _settings.AutoPauseResumeEnabled;
-            SelectComboByTag(_autoRunMinCombo, _settings.AutoRunMinutes.ToString(), 1);
+            SelectComboByTag(_autoRunMinCombo, _settings.AutoRunMinutes.ToString(), 3);
             SelectComboByTag(_autoPauseMinCombo, _settings.AutoPauseMinutes.ToString(), 1);
+            _autoPauseLowBatteryCheck.IsChecked = _settings.AutoPauseOnLowBattery;
+            SelectComboByTag(_autoClearCombo, _settings.AutoClearMinutes.ToString(), 0);
+            _quietHoursCheck.IsChecked = _settings.QuietHoursEnabled;
+            SelectComboByTag(_quietStartCombo, _settings.QuietStartHour.ToString(), 2);
+            SelectComboByTag(_quietEndCombo, _settings.QuietEndHour.ToString(), 2);
+
+            SelectComboByTag(_accentThemeCombo, string.IsNullOrEmpty(_settings.AccentTheme) ? "#D5A449" : _settings.AccentTheme, 0);
+            SelectComboByTag(_opacityCombo, _settings.WindowOpacityPercent.ToString(), 0);
+            _compactCardsCheck.IsChecked = _settings.CompactCards;
+            _use12HourTimeCheck.IsChecked = _settings.Use12HourTime;
+            _showSchematicCheck.IsChecked = _settings.ShowSchematicCanvas;
+            _showVitalsStripCheck.IsChecked = _settings.ShowVitalsStrip;
+            _showVerdictPillsCheck.IsChecked = _settings.ShowVerdictPills;
+            _startPausedCheck.IsChecked = _settings.StartPaused;
+            _rememberBoundsCheck.IsChecked = _settings.RememberWindowBounds;
 
             _startWithWindowsCheck.IsChecked = _settings.StartWithWindows;
             _startMinCheck.IsChecked = _settings.StartMinimizedToTray;
@@ -796,7 +1002,7 @@ namespace AngelSystemLoggerPro
             _deepHiddenCheck.IsChecked = _settings.DeepHiddenMode;
             _autoCheckUpdatesCheck.IsChecked = _settings.AutoCheckUpdates;
 
-            SelectComboByTag(_pollSpeedCombo, _settings.PollIntervalMs.ToString(), 1);
+            SelectComboByTag(_pollSpeedCombo, _settings.PollIntervalMs.ToString(), 2);
             SelectComboByTag(_maxEventsCombo, _settings.MaxEventsInMemory.ToString(), 1);
 
             _verdictsListBox.Items.Clear();
@@ -896,11 +1102,43 @@ namespace AngelSystemLoggerPro
             dst.LogDriveStorage = src.LogDriveStorage;
             dst.LogPrinterActivity = src.LogPrinterActivity;
             dst.LogBrowserDownloads = src.LogBrowserDownloads;
+            dst.LogCpuSpikes = src.LogCpuSpikes;
+            dst.LogMemorySpikes = src.LogMemorySpikes;
+            dst.LogUdpSockets = src.LogUdpSockets;
+            dst.LogHostsFileChanges = src.LogHostsFileChanges;
+            dst.LogProxyVpnChanges = src.LogProxyVpnChanges;
+            dst.LogEnvVarChanges = src.LogEnvVarChanges;
+            dst.LogLocalUsersGroups = src.LogLocalUsersGroups;
+            dst.LogRemoteDesktopSessions = src.LogRemoteDesktopSessions;
+            dst.LogSharedFolders = src.LogSharedFolders;
+            dst.LogRecycleBinActivity = src.LogRecycleBinActivity;
+            dst.LogRecentDocsActivity = src.LogRecentDocsActivity;
+            dst.LogPowerPlanChanges = src.LogPowerPlanChanges;
+            dst.LogSystemTimeChanges = src.LogSystemTimeChanges;
+            dst.LogKernelDrivers = src.LogKernelDrivers;
             dst.BatteryIntervalMinutes = src.BatteryIntervalMinutes;
             dst.AutoPauseResumeEnabled = src.AutoPauseResumeEnabled;
             dst.AutoRunMinutes = src.AutoRunMinutes;
             dst.AutoPauseMinutes = src.AutoPauseMinutes;
+            dst.AutoPauseOnLowBattery = src.AutoPauseOnLowBattery;
+            dst.AutoClearMinutes = src.AutoClearMinutes;
+            dst.QuietHoursEnabled = src.QuietHoursEnabled;
+            dst.QuietStartHour = src.QuietStartHour;
+            dst.QuietEndHour = src.QuietEndHour;
             dst.EnableSecurityNotifications = src.EnableSecurityNotifications;
+            dst.AccentTheme = src.AccentTheme;
+            dst.WindowOpacityPercent = src.WindowOpacityPercent;
+            dst.CompactCards = src.CompactCards;
+            dst.Use12HourTime = src.Use12HourTime;
+            dst.ShowSchematicCanvas = src.ShowSchematicCanvas;
+            dst.ShowVitalsStrip = src.ShowVitalsStrip;
+            dst.ShowVerdictPills = src.ShowVerdictPills;
+            dst.StartPaused = src.StartPaused;
+            dst.RememberWindowBounds = src.RememberWindowBounds;
+            dst.WindowWidth = src.WindowWidth;
+            dst.WindowHeight = src.WindowHeight;
+            dst.WindowLeft = src.WindowLeft;
+            dst.WindowTop = src.WindowTop;
             dst.ProcessVerdicts = new Dictionary<string, string>(src.ProcessVerdicts ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
             dst.ExcludedProcesses = new List<string>(src.ExcludedProcesses ?? new List<string>());
         }
@@ -925,6 +1163,17 @@ namespace AngelSystemLoggerPro
             int val;
             if (item != null && int.TryParse(Convert.ToString(item.Tag), out val))
                 return val;
+            return fallback;
+        }
+
+        private static string ReadComboTagString(ComboBox combo, string fallback)
+        {
+            ComboBoxItem item = combo.SelectedItem as ComboBoxItem;
+            if (item != null && item.Tag != null)
+            {
+                string val = Convert.ToString(item.Tag);
+                if (!string.IsNullOrEmpty(val)) return val;
+            }
             return fallback;
         }
 
@@ -956,12 +1205,41 @@ namespace AngelSystemLoggerPro
             _settings.LogDriveStorage = _chkLogDrives.IsChecked == true;
             _settings.LogPrinterActivity = _chkLogPrinters.IsChecked == true;
             _settings.LogBrowserDownloads = _chkLogDownloads.IsChecked == true;
+            _settings.LogCpuSpikes = _chkLogCpuSpikes.IsChecked == true;
+            _settings.LogMemorySpikes = _chkLogMemorySpikes.IsChecked == true;
+            _settings.LogUdpSockets = _chkLogUdpSockets.IsChecked == true;
+            _settings.LogHostsFileChanges = _chkLogHostsFile.IsChecked == true;
+            _settings.LogProxyVpnChanges = _chkLogProxyVpn.IsChecked == true;
+            _settings.LogEnvVarChanges = _chkLogEnvVar.IsChecked == true;
+            _settings.LogLocalUsersGroups = _chkLogLocalUsers.IsChecked == true;
+            _settings.LogRemoteDesktopSessions = _chkLogRdp.IsChecked == true;
+            _settings.LogSharedFolders = _chkLogSharedFolders.IsChecked == true;
+            _settings.LogRecycleBinActivity = _chkLogRecycleBin.IsChecked == true;
+            _settings.LogRecentDocsActivity = _chkLogRecentDocs.IsChecked == true;
+            _settings.LogPowerPlanChanges = _chkLogPowerPlan.IsChecked == true;
+            _settings.LogSystemTimeChanges = _chkLogSystemTime.IsChecked == true;
+            _settings.LogKernelDrivers = _chkLogKernelDrivers.IsChecked == true;
 
             _settings.BatteryIntervalMinutes = ReadComboTagInt(_batteryIntervalCombo, 5);
             _settings.EnableSecurityNotifications = _enableSecurityNotifCheck.IsChecked == true;
             _settings.AutoPauseResumeEnabled = _autoPauseResumeCheck.IsChecked == true;
             _settings.AutoRunMinutes = ReadComboTagInt(_autoRunMinCombo, 10);
             _settings.AutoPauseMinutes = ReadComboTagInt(_autoPauseMinCombo, 2);
+            _settings.AutoPauseOnLowBattery = _autoPauseLowBatteryCheck.IsChecked == true;
+            _settings.AutoClearMinutes = ReadComboTagInt(_autoClearCombo, 0);
+            _settings.QuietHoursEnabled = _quietHoursCheck.IsChecked == true;
+            _settings.QuietStartHour = ReadComboTagInt(_quietStartCombo, 22);
+            _settings.QuietEndHour = ReadComboTagInt(_quietEndCombo, 7);
+
+            _settings.AccentTheme = ReadComboTagString(_accentThemeCombo, "#D5A449");
+            _settings.WindowOpacityPercent = ReadComboTagInt(_opacityCombo, 100);
+            _settings.CompactCards = _compactCardsCheck.IsChecked == true;
+            _settings.Use12HourTime = _use12HourTimeCheck.IsChecked == true;
+            _settings.ShowSchematicCanvas = _showSchematicCheck.IsChecked == true;
+            _settings.ShowVitalsStrip = _showVitalsStripCheck.IsChecked == true;
+            _settings.ShowVerdictPills = _showVerdictPillsCheck.IsChecked == true;
+            _settings.StartPaused = _startPausedCheck.IsChecked == true;
+            _settings.RememberWindowBounds = _rememberBoundsCheck.IsChecked == true;
 
             _settings.StartWithWindows = _startWithWindowsCheck.IsChecked == true;
             _settings.StartMinimizedToTray = _startMinCheck.IsChecked == true;

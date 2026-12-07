@@ -67,6 +67,20 @@ $Settings = [ordered]@{
     LogDriveStorage        = $true
     LogPrinterActivity     = $true
     LogBrowserDownloads    = $true
+    LogCpuSpikes           = $true
+    LogMemorySpikes        = $true
+    LogUdpSockets          = $true
+    LogHostsFileChanges    = $true
+    LogProxyVpnChanges     = $true
+    LogEnvVarChanges       = $true
+    LogLocalUsersGroups    = $true
+    LogRemoteDesktopSessions = $true
+    LogSharedFolders       = $true
+    LogRecycleBinActivity  = $true
+    LogRecentDocsActivity  = $true
+    LogPowerPlanChanges    = $true
+    LogSystemTimeChanges   = $true
+    LogKernelDrivers       = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -114,6 +128,20 @@ function Sync-ExternalSettings {
                     if ($null -ne $raw.LogDriveStorage)        { $Settings.LogDriveStorage       = [bool]$raw.LogDriveStorage }
                     if ($null -ne $raw.LogPrinterActivity)     { $Settings.LogPrinterActivity    = [bool]$raw.LogPrinterActivity }
                     if ($null -ne $raw.LogBrowserDownloads)    { $Settings.LogBrowserDownloads   = [bool]$raw.LogBrowserDownloads }
+                    if ($null -ne $raw.LogCpuSpikes)           { $Settings.LogCpuSpikes          = [bool]$raw.LogCpuSpikes }
+                    if ($null -ne $raw.LogMemorySpikes)        { $Settings.LogMemorySpikes       = [bool]$raw.LogMemorySpikes }
+                    if ($null -ne $raw.LogUdpSockets)          { $Settings.LogUdpSockets         = [bool]$raw.LogUdpSockets }
+                    if ($null -ne $raw.LogHostsFileChanges)    { $Settings.LogHostsFileChanges   = [bool]$raw.LogHostsFileChanges }
+                    if ($null -ne $raw.LogProxyVpnChanges)     { $Settings.LogProxyVpnChanges    = [bool]$raw.LogProxyVpnChanges }
+                    if ($null -ne $raw.LogEnvVarChanges)       { $Settings.LogEnvVarChanges      = [bool]$raw.LogEnvVarChanges }
+                    if ($null -ne $raw.LogLocalUsersGroups)    { $Settings.LogLocalUsersGroups   = [bool]$raw.LogLocalUsersGroups }
+                    if ($null -ne $raw.LogRemoteDesktopSessions){ $Settings.LogRemoteDesktopSessions = [bool]$raw.LogRemoteDesktopSessions }
+                    if ($null -ne $raw.LogSharedFolders)       { $Settings.LogSharedFolders      = [bool]$raw.LogSharedFolders }
+                    if ($null -ne $raw.LogRecycleBinActivity)  { $Settings.LogRecycleBinActivity = [bool]$raw.LogRecycleBinActivity }
+                    if ($null -ne $raw.LogRecentDocsActivity)  { $Settings.LogRecentDocsActivity = [bool]$raw.LogRecentDocsActivity }
+                    if ($null -ne $raw.LogPowerPlanChanges)    { $Settings.LogPowerPlanChanges   = [bool]$raw.LogPowerPlanChanges }
+                    if ($null -ne $raw.LogSystemTimeChanges)   { $Settings.LogSystemTimeChanges  = [bool]$raw.LogSystemTimeChanges }
+                    if ($null -ne $raw.LogKernelDrivers)       { $Settings.LogKernelDrivers      = [bool]$raw.LogKernelDrivers }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -1791,6 +1819,308 @@ public static class AngelClipProbe {
                         }
                     }
                 }
+            }
+        } catch { }
+    }
+
+    # --- X. High CPU Usage Spikes (> 85%, every 6 cycles, rate-limited 60s) ---
+    if ($Settings.LogCpuSpikes -and ($LoopCounter % 6 -eq 0)) {
+        try {
+            $cpuLoad = [int](Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object -Property LoadPercentage -Average).Average
+            if ($cpuLoad -ge 85 -and ($null -eq $script:LastCpuSpikeUtc -or ([DateTime]::UtcNow - $script:LastCpuSpikeUtc).TotalSeconds -ge 60)) {
+                $script:LastCpuSpikeUtc = [DateTime]::UtcNow
+                $topCpu = Get-Process -ErrorAction SilentlyContinue | Sort-Object CPU -Descending | Select-Object -First 1
+                $topName = if ($topCpu) { "$($topCpu.ProcessName).exe (PID $($topCpu.Id))" } else { "System" }
+                Emit-ActivityEvent -Category "SYSTEM" -Badge "CPU SPIKE" `
+                    -Title "High CPU usage spike detected: $cpuLoad% (Top: $topName)" `
+                    -Subtitle "Processor load exceeded 85% threshold" `
+                    -Details "CPU Load: $cpuLoad% | Top Consumer: $topName" `
+                    -Severity "Warning" -ProcessName $(if ($topCpu) { "$($topCpu.ProcessName).exe" } else { "" }) `
+                    -ProcessId $(if ($topCpu) { [int]$topCpu.Id } else { 0 }) -Publisher "Windows Performance Monitor" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- Y. High RAM Usage Spikes (> 85%, every 8 cycles, rate-limited 60s) ---
+    if ($Settings.LogMemorySpikes -and ($LoopCounter % 8 -eq 0)) {
+        try {
+            $osMem = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+            if ($osMem -and $osMem.TotalVisibleMemorySize -gt 0) {
+                $usedPct = [int][math]::Round((($osMem.TotalVisibleMemorySize - $osMem.FreePhysicalMemory) * 100.0) / $osMem.TotalVisibleMemorySize)
+                if ($usedPct -ge 85 -and ($null -eq $script:LastRamSpikeUtc -or ([DateTime]::UtcNow - $script:LastRamSpikeUtc).TotalSeconds -ge 60)) {
+                    $script:LastRamSpikeUtc = [DateTime]::UtcNow
+                    $topRam = Get-Process -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
+                    $ramMb = if ($topRam) { [math]::Round($topRam.WorkingSet64 / 1MB, 0) } else { 0 }
+                    $topName = if ($topRam) { "$($topRam.ProcessName).exe ($ramMb MB)" } else { "System" }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "RAM SPIKE" `
+                        -Title "High memory usage spike detected: $usedPct% (Top: $topName)" `
+                        -Subtitle "Physical RAM usage exceeded 85% threshold" `
+                        -Details "RAM Load: $usedPct% | Top Consumer: $topName" `
+                        -Severity "Warning" -ProcessName $(if ($topRam) { "$($topRam.ProcessName).exe" } else { "" }) `
+                        -ProcessId $(if ($topRam) { [int]$topRam.Id } else { 0 }) -Publisher "Windows Memory Manager" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- Z. New UDP Listeners / Sockets (every 8 cycles) ---
+    if ($Settings.LogUdpSockets -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            if ($null -eq $script:SeenUdp) { $script:SeenUdp = @{} }
+            $udpLines = & netstat.exe -ano -p UDP 2>$null
+            $firstRun = ($script:SeenUdp.Count -eq 0)
+            foreach ($ul in $udpLines) {
+                $ut = $ul.Trim()
+                if ($ut -match '^UDP\s+(\S+)\s+\*:\*\s+(\d+)$') {
+                    $uBind = $Matches[1]; $uPid = [int]$Matches[2]
+                    $uKey = "$uPid|$uBind"
+                    if (-not $script:SeenUdp.ContainsKey($uKey)) {
+                        $script:SeenUdp[$uKey] = $true
+                        if (-not $firstRun -and $uPid -ne $SelfPid -and $uPid -ne $ParentSelfPid) {
+                            $uProc = if ($CurrentProcs.ContainsKey($uPid)) { "$($CurrentProcs[$uPid].Name).exe" } else { "PID $uPid" }
+                            Emit-ActivityEvent -Category "NETWORK" -Badge "UDP SOCKET" `
+                                -Title "$uProc opened UDP endpoint on $uBind" `
+                                -Subtitle "New background UDP socket bound by process" `
+                                -Details "PID: $uPid | Bind: $uBind" `
+                                -Severity "Info" -ProcessId $uPid -ProcessName $uProc -Publisher "Windows Networking" -IsSigned $true
+                        }
+                    }
+                }
+            }
+        } catch { }
+    }
+
+    # --- AA. Windows hosts File Modification Watcher (every 8 cycles) ---
+    if ($Settings.LogHostsFileChanges -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $hostsPath = Join-Path $env:SystemRoot "System32\drivers\etc\hosts"
+            if (Test-Path $hostsPath) {
+                $hFi = Get-Item $hostsPath -ErrorAction SilentlyContinue
+                if ($null -eq $script:LastHostsWriteUtc) {
+                    $script:LastHostsWriteUtc = $hFi.LastWriteTimeUtc
+                } elseif ($hFi.LastWriteTimeUtc -ne $script:LastHostsWriteUtc) {
+                    $script:LastHostsWriteUtc = $hFi.LastWriteTimeUtc
+                    Emit-ActivityEvent -Category "SECURITY" -Badge "HOSTS MODIFIED" `
+                        -Title "Windows DNS hosts file was modified!" `
+                        -Subtitle "Changes to drivers\etc\hosts can redirect or block domain traffic" `
+                        -Details "Path: $hostsPath | Size: $($hFi.Length) bytes" `
+                        -Severity "Warning" -ProcessPath $hostsPath -Publisher "Windows DNS Resolver" -IsSigned $false
+                }
+            }
+        } catch { }
+    }
+
+    # --- AB. System Proxy & VPN Settings Changes (every 8 cycles) ---
+    if ($Settings.LogProxyVpnChanges -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $inetKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+            if (Test-Path $inetKey) {
+                $iprop = Get-ItemProperty $inetKey -ErrorAction SilentlyContinue
+                $pSig = "$($iprop.ProxyEnable)|$($iprop.ProxyServer)|$($iprop.AutoConfigURL)"
+                if ($null -eq $script:LastProxySig) {
+                    $script:LastProxySig = $pSig
+                } elseif ($pSig -ne $script:LastProxySig) {
+                    $script:LastProxySig = $pSig
+                    $pState = if ($iprop.ProxyEnable -eq 1) { "ENABLED ($($iprop.ProxyServer))" } else { "DISABLED" }
+                    Emit-ActivityEvent -Category "SECURITY" -Badge "PROXY / VPN" `
+                        -Title "Windows system proxy configuration changed: $pState" `
+                        -Subtitle "Internet Settings proxy or PAC auto-config URL was updated" `
+                        -Details "ProxyEnable: $($iprop.ProxyEnable) | Server: $($iprop.ProxyServer) | PAC: $($iprop.AutoConfigURL)" `
+                        -Severity "Warning" -Publisher "Windows Internet Settings" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- AC. Environment Variable (PATH / User Env) Changes (every 12 cycles) ---
+    if ($Settings.LogEnvVarChanges -and ($LoopCounter % 12 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $uEnv = Get-ItemProperty "HKCU:\Environment" -ErrorAction SilentlyContinue
+            $mPath = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" -ErrorAction SilentlyContinue).Path
+            $envSig = "$($uEnv.Path)|$mPath"
+            if ($null -eq $script:LastEnvSig) {
+                $script:LastEnvSig = $envSig
+            } elseif ($envSig -ne $script:LastEnvSig) {
+                $script:LastEnvSig = $envSig
+                Emit-ActivityEvent -Category "SECURITY" -Badge "ENV CHANGED" `
+                    -Title "Windows PATH / Environment variables were modified" `
+                    -Subtitle "User or system environment configuration changed in registry" `
+                    -Details "Registry: HKCU\Environment / Session Manager\Environment" `
+                    -Severity "Warning" -Publisher "Windows Environment" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AD. Local Users & Administrators Group Changes (every 15 cycles) ---
+    if ($Settings.LogLocalUsersGroups -and ($LoopCounter % 15 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $users = @((Get-CimInstance Win32_UserAccount -Filter "LocalAccount = True" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) | Sort-Object)
+            $uSig = $users -join ","
+            if ($null -eq $script:LastUsersSig) {
+                $script:LastUsersSig = $uSig
+            } elseif ($uSig -and $uSig -ne $script:LastUsersSig) {
+                $script:LastUsersSig = $uSig
+                Emit-ActivityEvent -Category "SECURITY" -Badge "USER ACCOUNT" `
+                    -Title "Local Windows user accounts list changed" `
+                    -Subtitle "A local Windows account was added, renamed, or removed" `
+                    -Details "Current Local Accounts: $uSig" `
+                    -Severity "Warning" -Publisher "Windows Security Accounts" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AE. Remote Desktop (RDP) & Active Login Sessions (every 12 cycles) ---
+    if ($Settings.LogRemoteDesktopSessions -and ($LoopCounter % 12 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $sessOut = (& qwinsta.exe 2>$null | Out-String).Trim()
+            if ($null -eq $script:LastSessionSig) {
+                $script:LastSessionSig = $sessOut
+            } elseif ($sessOut -and $sessOut -ne $script:LastSessionSig) {
+                $script:LastSessionSig = $sessOut
+                $hasRdp = ($sessOut -match '(?i)rdp-tcp')
+                Emit-ActivityEvent -Category "SECURITY" -Badge $(if ($hasRdp) { "RDP SESSION" } else { "SESSION" }) `
+                    -Title $(if ($hasRdp) { "Remote Desktop (RDP) session state changed" } else { "Windows user login/session state changed" }) `
+                    -Subtitle "Active Windows Terminal Services session table updated" `
+                    -Details ($sessOut -replace '\r?\n', ' | ') `
+                    -Severity $(if ($hasRdp) { "Warning" } else { "Info" }) -Publisher "Windows Session Manager" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AF. SMB Network Shared Folders Added/Removed (every 15 cycles) ---
+    if ($Settings.LogSharedFolders -and ($LoopCounter % 15 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curShares = @{}
+            foreach ($sh in (Get-CimInstance Win32_Share -ErrorAction SilentlyContinue)) {
+                if ($sh.Name) { $curShares[$sh.Name] = [string]$sh.Path }
+            }
+            if ($null -eq $script:SeenShares) {
+                $script:SeenShares = $curShares
+            } else {
+                foreach ($sn in $curShares.Keys) {
+                    if (-not $script:SeenShares.ContainsKey($sn)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "SMB SHARE" `
+                            -Title "New network shared folder created: \\$env:COMPUTERNAME\$sn" `
+                            -Subtitle "Folder is now shared over the network ($($curShares[$sn]))" `
+                            -Details "Share: $sn | Path: $($curShares[$sn])" `
+                            -Severity "Warning" -ProcessPath $curShares[$sn] -Publisher "Windows File Sharing" -IsSigned $true
+                    }
+                }
+                $script:SeenShares = $curShares
+            }
+        } catch { }
+    }
+
+    # --- AG. Recycle Bin Activity (every 8 cycles) ---
+    if ($Settings.LogRecycleBinActivity -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $rbDir = "C:\`$Recycle.Bin"
+            if (Test-Path $rbDir) {
+                $rbCount = (Get-ChildItem -Path $rbDir -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object).Count
+                if ($null -eq $script:LastRbCount) {
+                    $script:LastRbCount = $rbCount
+                } elseif ($rbCount -ne $script:LastRbCount) {
+                    $diff = $rbCount - $script:LastRbCount
+                    $script:LastRbCount = $rbCount
+                    $rbTitle = if ($diff -gt 0) { "File(s) moved to Recycle Bin (+$diff item(s))" } else { "Recycle Bin items cleared/restored ($diff item(s))" }
+                    Emit-ActivityEvent -Category "SYSTEM" -Badge "RECYCLE BIN" `
+                        -Title $rbTitle `
+                        -Subtitle "Windows Recycle Bin file count changed (Total tracked: $rbCount)" `
+                        -Details "Delta: $diff | Current Items: $rbCount" `
+                        -Severity "Info" -Publisher "Windows Explorer" -IsSigned $true
+                }
+            }
+        } catch { }
+    }
+
+    # --- AH. Windows Recent Files / Quick Access Shortcuts (every 6 cycles) ---
+    if ($Settings.LogRecentDocsActivity -and ($LoopCounter % 6 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $recDir = Join-Path $env:APPDATA "Microsoft\Windows\Recent"
+            if (Test-Path $recDir) {
+                if ($null -eq $script:SeenRecent) {
+                    $script:SeenRecent = @{}
+                    foreach ($rf in (Get-ChildItem -Path $recDir -Filter "*.lnk" -File -ErrorAction SilentlyContinue)) {
+                        $script:SeenRecent[$rf.Name] = $rf.LastWriteTimeUtc
+                    }
+                } else {
+                    foreach ($rf in (Get-ChildItem -Path $recDir -Filter "*.lnk" -File -ErrorAction SilentlyContinue)) {
+                        if (-not $script:SeenRecent.ContainsKey($rf.Name) -or $script:SeenRecent[$rf.Name] -ne $rf.LastWriteTimeUtc) {
+                            $script:SeenRecent[$rf.Name] = $rf.LastWriteTimeUtc
+                            $docName = $rf.Name -replace '\.lnk$',''
+                            Emit-ActivityEvent -Category "APP" -Badge "RECENT FILE" `
+                                -Title "Document / folder opened: $docName" `
+                                -Subtitle "Windows Quick Access recorded recent file activity" `
+                                -Details "Shortcut: $($rf.FullName)" `
+                                -Severity "Info" -ProcessPath $rf.FullName -Publisher "Windows Shell" -IsSigned $true
+                        }
+                    }
+                }
+            }
+        } catch { }
+    }
+
+    # --- AI. Windows Power Plan Scheme Changes (every 12 cycles) ---
+    if ($Settings.LogPowerPlanChanges -and ($LoopCounter % 12 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $planLine = (& powercfg.exe /getactivescheme 2>$null | Out-String).Trim()
+            if ($null -eq $script:LastPowerPlan) {
+                $script:LastPowerPlan = $planLine
+            } elseif ($planLine -and $planLine -ne $script:LastPowerPlan) {
+                $script:LastPowerPlan = $planLine
+                Emit-ActivityEvent -Category "SYSTEM" -Badge "POWER PLAN" `
+                    -Title "Windows Power Plan switched" `
+                    -Subtitle $planLine `
+                    -Details "Active Scheme: $planLine" `
+                    -Severity "Info" -Publisher "Windows Powercfg" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AJ. System Clock / Timezone Jumps (every 10 cycles) ---
+    if ($Settings.LogSystemTimeChanges -and ($LoopCounter % 10 -eq 0)) {
+        try {
+            $curTz = [System.TimeZoneInfo]::Local.Id
+            if ($null -eq $script:LastTzId) {
+                $script:LastTzId = $curTz
+            } elseif ($curTz -ne $script:LastTzId) {
+                $oldTz = $script:LastTzId
+                $script:LastTzId = $curTz
+                Emit-ActivityEvent -Category "SYSTEM" -Badge "TIMEZONE" `
+                    -Title "System timezone changed from '$oldTz' to '$curTz'" `
+                    -Subtitle "Windows regional time configuration was modified" `
+                    -Details "Old: $oldTz -> New: $curTz" `
+                    -Severity "Info" -Publisher "Windows Time Service" -IsSigned $true
+            }
+        } catch { }
+    }
+
+    # --- AK. Loaded Windows Kernel Drivers Start/Stop Transitions (every 18 cycles) ---
+    if ($Settings.LogKernelDrivers -and ($LoopCounter % 18 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curDrv = @{}
+            foreach ($drv in (Get-CimInstance Win32_SystemDriver -ErrorAction SilentlyContinue)) {
+                if ($drv.Name) { $curDrv[$drv.Name] = [string]$drv.State }
+            }
+            if ($null -eq $script:SeenDrivers) {
+                $script:SeenDrivers = $curDrv
+            } else {
+                foreach ($dn in $curDrv.Keys) {
+                    if (-not $script:SeenDrivers.ContainsKey($dn)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "DRIVER LOADED" `
+                            -Title "New Windows kernel driver registered: $dn ($($curDrv[$dn]))" `
+                            -Subtitle "A new system driver appeared in Win32_SystemDriver" `
+                            -Details "Driver: $dn | State: $($curDrv[$dn])" `
+                            -Severity "Warning" -Publisher "Windows Kernel" -IsSigned $true
+                    } elseif ($script:SeenDrivers[$dn] -ne $curDrv[$dn]) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "KERNEL DRIVER" `
+                            -Title "Kernel driver '$dn' changed from $($script:SeenDrivers[$dn]) to $($curDrv[$dn])" `
+                            -Subtitle "Windows kernel driver state transitioned" `
+                            -Details "Driver: $dn | State: $($script:SeenDrivers[$dn]) -> $($curDrv[$dn])" `
+                            -Severity "Info" -Publisher "Windows Kernel" -IsSigned $true
+                    }
+                }
+                $script:SeenDrivers = $curDrv
             }
         } catch { }
     }

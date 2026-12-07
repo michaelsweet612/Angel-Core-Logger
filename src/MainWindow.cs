@@ -59,7 +59,9 @@ namespace AngelSystemLoggerPro
 
         // State
         private bool _isPaused = false;
+        private bool _lowBatteryAutoPaused = false;
         private DispatcherTimer _autoCycleTimer;
+        private DispatcherTimer _autoClearTimer;
         private readonly Dictionary<string, DateTime> _lastSecurityAlertByProc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private string _activeMainTab = "ACTIVITY"; // ACTIVITY, SECURITY, HIDDEN, NETWORK, STARTUP
         private string _activeNetSubTab = "CONNS";  // CONNS, LISTEN, PRIVACY
@@ -81,6 +83,11 @@ namespace AngelSystemLoggerPro
         private TextBlock _engineStatusText;
         private Ellipse _engineStatusDot;
         private TextBlock _vitalsText;
+        private Border _vitalsBadgeBorder;
+        private TextBlock _versionBadgeText;
+        private ColumnDefinition _schematicColumn;
+        private Canvas _telemetrySchematicCanvas;
+        private Button _deepScanBtn;
         private TextBlock _cycleStatusText;
         private Border _privBadge;
         private TextBlock _privBadgeText;
@@ -148,13 +155,24 @@ namespace AngelSystemLoggerPro
             Rect workArea = SystemParameters.WorkArea;
             double targetW = Math.Min(1180, Math.Max(780, workArea.Width - 60));
             double targetH = Math.Min(644, Math.Max(480, workArea.Height - 28));
+            double targetL = workArea.Left + Math.Max(0, (workArea.Width - targetW) / 2.0);
+            double targetT = workArea.Top + Math.Max(0, (workArea.Height - targetH) / 2.0);
+            if (_settings.RememberWindowBounds && _settings.WindowWidth >= 640 && _settings.WindowHeight >= 400)
+            {
+                targetW = Math.Min(workArea.Width, Math.Max(640, _settings.WindowWidth));
+                targetH = Math.Min(workArea.Height, Math.Max(400, _settings.WindowHeight));
+                if (_settings.WindowLeft >= workArea.Left - 100 && _settings.WindowLeft <= workArea.Right - 100)
+                    targetL = _settings.WindowLeft;
+                if (_settings.WindowTop >= workArea.Top - 40 && _settings.WindowTop <= workArea.Bottom - 80)
+                    targetT = _settings.WindowTop;
+            }
             this.Width = targetW;
             this.Height = targetH;
             this.MinWidth = Math.Min(880, Math.Max(640, workArea.Width - 80));
             this.MinHeight = Math.Min(480, Math.Max(400, workArea.Height - 60));
             this.WindowStartupLocation = WindowStartupLocation.Manual;
-            this.Left = workArea.Left + Math.Max(0, (workArea.Width - targetW) / 2.0);
-            this.Top = workArea.Top + Math.Max(0, (workArea.Height - targetH) / 2.0);
+            this.Left = targetL;
+            this.Top = targetT;
             this.WindowStyle = WindowStyle.SingleBorderWindow;
             this.ResizeMode = ResizeMode.CanResize;
             this.Background = ProcessActionHelper.MakeFrozenBrush("#18181B");
@@ -164,6 +182,8 @@ namespace AngelSystemLoggerPro
             InitializeWindowLayout();
             SetupCollectionViews();
             SetupTrayIcon();
+            ApplyDisplayAndScheduleSettings();
+            if (_settings.StartPaused) SetPauseState(true);
             UpdateDiskSpaceInfo();
             UpdateVitalsDisplay();
             StartPowerShellEngine();
@@ -353,8 +373,26 @@ namespace AngelSystemLoggerPro
             catch { }
         }
 
+        private void SaveWindowBoundsIfEnabled()
+        {
+            if (!_settings.RememberWindowBounds) return;
+            try
+            {
+                if (this.WindowState == WindowState.Normal && this.ActualWidth >= 640 && this.ActualHeight >= 400)
+                {
+                    _settings.WindowWidth = Math.Round(this.ActualWidth);
+                    _settings.WindowHeight = Math.Round(this.ActualHeight);
+                    _settings.WindowLeft = Math.Round(this.Left);
+                    _settings.WindowTop = Math.Round(this.Top);
+                    _settings.Save();
+                }
+            }
+            catch { }
+        }
+
         private void MainWindow_Closing(object sender, CancelEventArgs e)
         {
+            SaveWindowBoundsIfEnabled();
             if (!_forceExit && _settings.MinimizeToTrayOnClose && _trayIcon != null)
             {
                 e.Cancel = true;
@@ -381,6 +419,7 @@ namespace AngelSystemLoggerPro
 
         private void CleanupAndExit()
         {
+            SaveWindowBoundsIfEnabled();
             StopPowerShellEngine();
             if (_trayIcon != null)
             {
@@ -562,7 +601,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock Text='v3.5.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.6.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -570,7 +609,7 @@ namespace AngelSystemLoggerPro
                 </StackPanel>
 
                 <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center'>
-                    <Border Background='#151519' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='5' Padding='10,2.5' Margin='0,0,8,0' VerticalAlignment='Center'>
+                    <Border x:Name='VitalsBadgeBorder' Background='#151519' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='5' Padding='10,2.5' Margin='0,0,8,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='VitalsText' Text='CPU 0%  •  RAM 0%  •  Mic: Idle  •  Cam: Idle' Foreground='#A1A1AA' FontSize='11' FontFamily='Consolas'/>
                     </Border>
                     <Button x:Name='SettingsBtn' Style='{StaticResource DarkPillBtn}' Content='⚙ Settings' FontSize='11' Padding='9,2.5' Margin='0,0,6,0' ToolTip='Open Global Settings, Logging Modules, Schedules &amp; Security Verdicts'/>
@@ -626,11 +665,11 @@ namespace AngelSystemLoggerPro
         <Border Grid.Row='2' Background='#1B1B20' BorderBrush='#27272E' BorderThickness='0,0,0,1' Padding='14,9'>
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width='198'/>
+                    <ColumnDefinition x:Name='SchematicColumn' Width='198'/>
                     <ColumnDefinition Width='*'/>
                 </Grid.ColumnDefinitions>
 
-                <Canvas Grid.Column='0' Width='190' Height='50' VerticalAlignment='Center' HorizontalAlignment='Left'>
+                <Canvas x:Name='TelemetrySchematicCanvas' Grid.Column='0' Width='190' Height='50' VerticalAlignment='Center' HorizontalAlignment='Left'>
                     <TextBlock Text='BG SPAWNS' FontSize='8.5' FontFamily='Consolas' Foreground='#71717A' Canvas.Left='0' Canvas.Top='3'/>
                     <TextBlock Text='NET / DNS' FontSize='8.5' FontFamily='Consolas' Foreground='#71717A' Canvas.Left='0' Canvas.Top='19'/>
                     <TextBlock Text='MIC &amp; TASKS' FontSize='8.5' FontFamily='Consolas' Foreground='#71717A' Canvas.Left='0' Canvas.Top='35'/>
@@ -771,12 +810,12 @@ namespace AngelSystemLoggerPro
                                 <StackPanel Grid.Column='1' Margin='8,0,12,0'>
                                     <TextBlock Text='{Binding Title}' Foreground='#F4F4F5' FontSize='13' FontWeight='SemiBold' TextWrapping='Wrap'/>
                                     <TextBlock Text='{Binding Subtitle}' Foreground='#A1A1AA' FontSize='11.5' Margin='0,2.5,0,0' TextWrapping='Wrap'/>
-                                    <TextBlock Text='{Binding Details}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
+                                    <TextBlock Text='{Binding Details}' Visibility='{Binding DetailsVisibility}' Foreground='#71717A' FontSize='10.5' FontFamily='Consolas' Margin='0,3,0,0' TextWrapping='Wrap'/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Top'>
                                     <TextBlock Text='{Binding Time}' Foreground='#71717A' FontSize='11' FontFamily='Consolas' HorizontalAlignment='Right'/>
-                                    <Border Background='{Binding VerdictBg}' CornerRadius='4' Padding='6,2' HorizontalAlignment='Right' Margin='0,5,0,0'>
+                                    <Border Background='{Binding VerdictBg}' Visibility='{Binding VerdictPillVisibility}' CornerRadius='4' Padding='6,2' HorizontalAlignment='Right' Margin='0,5,0,0'>
                                         <TextBlock Text='{Binding VerdictBadgeText}' Foreground='{Binding VerdictFg}' FontSize='9.5' FontWeight='Bold' FontFamily='Consolas'/>
                                     </Border>
                                 </StackPanel>
@@ -1387,7 +1426,14 @@ namespace AngelSystemLoggerPro
             _searchClearBtn.Click += (s, e) => { _searchBox.Text = ""; };
 
             ((Button)root.FindName("ExportPdfTopBtn")).Click += (s, e) => ExportFullPdfReport();
-            ((Button)root.FindName("DeepScanBtn")).Click += (s, e) => TriggerDeepScan();
+            _deepScanBtn = (Button)root.FindName("DeepScanBtn");
+            _deepScanBtn.Click += (s, e) => TriggerDeepScan();
+
+            _versionBadgeText = (TextBlock)root.FindName("VersionBadgeText");
+            if (_versionBadgeText != null) _versionBadgeText.Text = "v" + UpdateService.CurrentVersion;
+            _vitalsBadgeBorder = (Border)root.FindName("VitalsBadgeBorder");
+            _schematicColumn = (ColumnDefinition)root.FindName("SchematicColumn");
+            _telemetrySchematicCanvas = (Canvas)root.FindName("TelemetrySchematicCanvas");
 
             // Clickable Stat Filter Cards (5 combined cards)
             _statAllCard = (Border)root.FindName("StatAllCard");
@@ -1949,6 +1995,74 @@ namespace AngelSystemLoggerPro
             _autoCycleTimer.Start();
         }
 
+        private void ApplyDisplayAndScheduleSettings()
+        {
+            try
+            {
+                this.Opacity = Math.Max(0.75, Math.Min(1.0, _settings.WindowOpacityPercent / 100.0));
+            }
+            catch { }
+
+            if (_vitalsBadgeBorder != null)
+                _vitalsBadgeBorder.Visibility = _settings.ShowVitalsStrip ? Visibility.Visible : Visibility.Collapsed;
+
+            if (_telemetrySchematicCanvas != null && _schematicColumn != null)
+            {
+                _telemetrySchematicCanvas.Visibility = _settings.ShowSchematicCanvas ? Visibility.Visible : Visibility.Collapsed;
+                _schematicColumn.Width = _settings.ShowSchematicCanvas ? new GridLength(198) : new GridLength(0);
+            }
+
+            string accentHex = string.IsNullOrEmpty(_settings.AccentTheme) ? "#D5A449" : _settings.AccentTheme;
+            try
+            {
+                Brush accentBrush = ProcessActionHelper.MakeFrozenBrush(accentHex);
+                if (_versionBadgeText != null) _versionBadgeText.Foreground = accentBrush;
+                if (_deepScanBtn != null) _deepScanBtn.Background = accentBrush;
+                if (_statAllCard != null && _selectedCategory == "ALL") _statAllCard.BorderBrush = accentBrush;
+            }
+            catch { }
+
+            foreach (ActivityEventItem ev in _allEvents)
+            {
+                ev.ShowVerdictPill = _settings.ShowVerdictPills;
+                ev.IsCompact = _settings.CompactCards;
+            }
+            ConfigureAutoClearTimer();
+        }
+
+        private void ConfigureAutoClearTimer()
+        {
+            if (_autoClearTimer != null)
+            {
+                _autoClearTimer.Stop();
+                _autoClearTimer = null;
+            }
+            if (_settings.AutoClearMinutes <= 0) return;
+
+            _autoClearTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(Math.Max(1, _settings.AutoClearMinutes)) };
+            _autoClearTimer.Tick += (s, e) =>
+            {
+                if (_settings.AutoClearMinutes <= 0)
+                {
+                    if (_autoClearTimer != null) _autoClearTimer.Stop();
+                    return;
+                }
+                ClearLiveFeed();
+            };
+            _autoClearTimer.Start();
+        }
+
+        private bool IsInQuietHours()
+        {
+            if (!_settings.QuietHoursEnabled) return false;
+            int hour = DateTime.Now.Hour;
+            int start = _settings.QuietStartHour;
+            int end = _settings.QuietEndHour;
+            if (start == end) return false;
+            if (start < end) return hour >= start && hour < end;
+            return hour >= start || hour < end;
+        }
+
         private void MuteProcess(string procName)
         {
             if (string.IsNullOrWhiteSpace(procName)) return;
@@ -2025,6 +2139,7 @@ namespace AngelSystemLoggerPro
                     ApplyIpMaskToCollections();
                     UpdateSettingsButtonLabel();
                     ConfigureAutoPauseResumeTimer();
+                    ApplyDisplayAndScheduleSettings();
                     foreach (ActivityEventItem ev in _allEvents) ThreatAnalyzer.EvaluateEvent(ev, _settings);
                     foreach (ActivityEventItem sec in _securityAlerts) ThreatAnalyzer.EvaluateEvent(sec, _settings);
                     if (_eventsView != null) _eventsView.Refresh();
@@ -2257,6 +2372,34 @@ namespace AngelSystemLoggerPro
             int cpu = SystemVitalsHelper.GetCpuLoadPercent();
             int ram = SystemVitalsHelper.GetMemoryLoadPercent();
 
+            string batPart = "";
+            try
+            {
+                WinForms.PowerStatus ps = WinForms.SystemInformation.PowerStatus;
+                if (ps != null && ps.BatteryChargeStatus != WinForms.BatteryChargeStatus.NoSystemBattery && ps.BatteryLifePercent >= 0f && ps.BatteryLifePercent <= 1f)
+                {
+                    int pct = (int)Math.Round(ps.BatteryLifePercent * 100.0f);
+                    bool plugged = ps.PowerLineStatus == WinForms.PowerLineStatus.Online;
+                    batPart = string.Format("  •  Bat {0}%{1}", pct, plugged ? "+" : "");
+
+                    if (_settings.AutoPauseOnLowBattery && !plugged && pct <= 15 && !_isPaused && !_lowBatteryAutoPaused)
+                    {
+                        _lowBatteryAutoPaused = true;
+                        SetPauseState(true);
+                        AddSyntheticEvent("SYSTEM", "LOW BATTERY PAUSE",
+                            string.Format("Auto-paused logging because battery dropped to {0}% unplugged", pct),
+                            "Monitoring will automatically resume once plugged in or manually resumed",
+                            "Settings -> Schedule & Display -> Auto-pause on low battery", "Warning");
+                    }
+                    else if (_lowBatteryAutoPaused && (plugged || pct > 20))
+                    {
+                        _lowBatteryAutoPaused = false;
+                        if (_isPaused) SetPauseState(false);
+                    }
+                }
+            }
+            catch { }
+
             string micState = "Idle";
             string camState = "Idle";
             string locState = "Idle";
@@ -2270,7 +2413,7 @@ namespace AngelSystemLoggerPro
                 }
             }
 
-            _vitalsText.Text = string.Format("CPU {0}%  •  RAM {1}%  •  Mic: {2}  •  Cam: {3}", cpu, ram, micState, camState);
+            _vitalsText.Text = string.Format("CPU {0}%  •  RAM {1}%{2}  •  Mic: {3}  •  Cam: {4}", cpu, ram, batPart, micState, camState);
             bool anySensorActive = (micState != "Idle" || camState != "Idle");
             _vitalsText.Foreground = ProcessActionHelper.MakeFrozenBrush(anySensorActive ? "#F87171" : "#A1A1AA");
 
@@ -2413,9 +2556,15 @@ namespace AngelSystemLoggerPro
             GetBadgeColors(category, severity, out badgeBg, out badgeFg, out dotBrush);
             bool isSigned = JsonHelper.GetBool(d, "isSigned", true);
 
+            string timeFmt = _settings.Use12HourTime ? "hh:mm:ss tt" : "HH:mm:ss";
+            string rawTime = JsonHelper.GetStr(d, "time", "");
+            string displayTime = _settings.Use12HourTime || string.IsNullOrEmpty(rawTime)
+                ? DateTime.Now.ToString(timeFmt)
+                : rawTime;
+
             ActivityEventItem item = new ActivityEventItem
             {
-                Time = JsonHelper.GetStr(d, "time", DateTime.Now.ToString("HH:mm:ss")),
+                Time = displayTime,
                 FullTime = JsonHelper.GetStr(d, "fullTime", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
                 Category = category,
                 Badge = badge,
@@ -2434,6 +2583,8 @@ namespace AngelSystemLoggerPro
                 RemotePort = JsonHelper.GetInt(d, "remotePort"),
                 ResolvedHost = resolvedHost,
                 MaskIp = _settings.MaskIp,
+                ShowVerdictPill = _settings.ShowVerdictPills,
+                IsCompact = _settings.CompactCards,
                 BadgeBackground = badgeBg,
                 BadgeForeground = badgeFg,
                 DotBrush = dotBrush,
@@ -2468,6 +2619,7 @@ namespace AngelSystemLoggerPro
         private void ShowSecurityNotification(ActivityEventItem item)
         {
             if (item == null || _trayIcon == null) return;
+            if (IsInQuietHours()) return;
             string procKey = ThreatAnalyzer.NormalizeProcessKey(item.ProcessName);
             if (string.IsNullOrEmpty(procKey)) procKey = item.Badge ?? "system";
 
@@ -2499,7 +2651,7 @@ namespace AngelSystemLoggerPro
             GetBadgeColors(category, severity, out badgeBg, out badgeFg, out dotBrush);
             ActivityEventItem item = new ActivityEventItem
             {
-                Time = DateTime.Now.ToString("HH:mm:ss"),
+                Time = DateTime.Now.ToString(_settings.Use12HourTime ? "hh:mm:ss tt" : "HH:mm:ss"),
                 FullTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 Category = category,
                 Badge = badge,
@@ -2510,6 +2662,8 @@ namespace AngelSystemLoggerPro
                 Publisher = "Angel Core Logger",
                 IsSigned = true,
                 MaskIp = _settings.MaskIp,
+                ShowVerdictPill = _settings.ShowVerdictPills,
+                IsCompact = _settings.CompactCards,
                 BadgeBackground = badgeBg,
                 BadgeForeground = badgeFg,
                 DotBrush = dotBrush,
