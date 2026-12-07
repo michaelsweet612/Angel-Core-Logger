@@ -28,6 +28,7 @@ namespace AngelSystemLoggerPro
         private readonly string _exeDir;
         private readonly AppSettings _settings;
         private Process _psEngineProcess;
+        private ChildProcessJob _psJobObject;
         private WinForms.NotifyIcon _trayIcon;
         private WinForms.ToolStripMenuItem _trayPauseMenu;
         private bool _forceExit = false;
@@ -200,6 +201,11 @@ namespace AngelSystemLoggerPro
 
             this.Closing += MainWindow_Closing;
             this.Closed += (s, e) => CleanupAndExit();
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => StopPowerShellEngine();
+            if (Application.Current != null)
+            {
+                Application.Current.Exit += (s, e) => StopPowerShellEngine();
+            }
 
             if (startMinimized)
             {
@@ -601,7 +607,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.1' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.2' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -2492,15 +2498,17 @@ namespace AngelSystemLoggerPro
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
-                    Arguments = string.Format("-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"{0}\" -GuiStream", scriptPath),
+                    Arguments = string.Format("-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{0}\" -GuiStream", scriptPath),
                     UseShellExecute = false,
                     CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8,
                     WorkingDirectory = _exeDir
                 };
                 psi.EnvironmentVariables["ANGEL_LOGGER_EXE_PATH"] = _exePath;
+                psi.EnvironmentVariables["ANGEL_PARENT_PID"] = Process.GetCurrentProcess().Id.ToString();
 
                 _psEngineProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 _psEngineProcess.OutputDataReceived += OnPowerShellOutputReceived;
@@ -2520,6 +2528,8 @@ namespace AngelSystemLoggerPro
                     }
                 };
                 _psEngineProcess.Start();
+                _psJobObject = new ChildProcessJob();
+                _psJobObject.AddProcess(_psEngineProcess);
                 _psEngineProcess.BeginOutputReadLine();
                 _psEngineProcess.BeginErrorReadLine();
             }
@@ -2535,11 +2545,24 @@ namespace AngelSystemLoggerPro
         {
             try
             {
-                if (_psEngineProcess != null && !_psEngineProcess.HasExited)
+                Process proc = _psEngineProcess;
+                _psEngineProcess = null;
+                if (proc != null)
                 {
-                    _psEngineProcess.Kill();
-                    _psEngineProcess.Dispose();
+                    int pid = 0;
+                    try { pid = proc.Id; } catch { }
+                    try { if (!proc.HasExited) ChildProcessJob.KillProcessTree(pid); } catch { }
+                    try { if (!proc.HasExited) proc.Kill(); } catch { }
+                    try { proc.Dispose(); } catch { }
                 }
+            }
+            catch { }
+
+            try
+            {
+                ChildProcessJob job = _psJobObject;
+                _psJobObject = null;
+                if (job != null) job.Dispose();
             }
             catch { }
         }

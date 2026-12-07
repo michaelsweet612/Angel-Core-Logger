@@ -243,7 +243,7 @@ namespace AngelSystemLoggerPro
                 <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                     <TextBlock Text='Global Settings &amp; Personalization' Foreground='#F4F4F5' FontSize='14' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.1' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.2' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                 </StackPanel>
                 <Button x:Name='DlgCloseX' Content='✕' Width='32' Height='28' HorizontalAlignment='Right' VerticalAlignment='Center'

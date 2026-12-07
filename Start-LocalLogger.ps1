@@ -999,8 +999,13 @@ Emit-FullSystemSnapshot -ProcSnapshot $Procs -NetSnap $InitialNet -PrivacyEntrie
 # 8. FAST REAL-TIME MONITORING LOOP
 # =========================================================================
 $LoopCounter = 0
+$ParentGuiPid = 0
+if ($env:ANGEL_PARENT_PID) { [void][int]::TryParse($env:ANGEL_PARENT_PID, [ref]$ParentGuiPid) }
 
 while ($true) {
+    if ($ParentGuiPid -gt 0) {
+        if (-not (Get-Process -Id $ParentGuiPid -ErrorAction SilentlyContinue)) { break }
+    }
     $LoopCounter++
     Sync-ExternalSettings
 
