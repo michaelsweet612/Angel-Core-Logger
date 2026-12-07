@@ -87,6 +87,20 @@ $Settings = [ordered]@{
     LogNetBandwidth        = $true
     LogSystemToggles       = $true
     LogThermalSensors      = $true
+    LogBrowserExtensions   = $true
+    LogWindowsCertificates = $true
+    LogDefenderExclusions  = $true
+    LogUacElevationEvents  = $true
+    LogMappedNetworkDrives = $true
+    LogArpNeighborTable    = $true
+    LogWindowsFeatures     = $true
+    LogComPortSerial       = $true
+    LogFontsInstalled      = $true
+    LogAccessibilityTools  = $true
+    LogVirtualMachines     = $true
+    LogAppCrashDumps       = $true
+    LogWindowsStoreApps    = $true
+    LogActiveTcpStates     = $true
     ExcludedProcesses      = @("AngelSystemLoggerPro", "Start-LocalLogger")
 }
 
@@ -154,6 +168,20 @@ function Sync-ExternalSettings {
                     if ($null -ne $raw.LogNetBandwidth)        { $Settings.LogNetBandwidth       = [bool]$raw.LogNetBandwidth }
                     if ($null -ne $raw.LogSystemToggles)       { $Settings.LogSystemToggles      = [bool]$raw.LogSystemToggles }
                     if ($null -ne $raw.LogThermalSensors)      { $Settings.LogThermalSensors     = [bool]$raw.LogThermalSensors }
+                    if ($null -ne $raw.LogBrowserExtensions)   { $Settings.LogBrowserExtensions  = [bool]$raw.LogBrowserExtensions }
+                    if ($null -ne $raw.LogWindowsCertificates) { $Settings.LogWindowsCertificates = [bool]$raw.LogWindowsCertificates }
+                    if ($null -ne $raw.LogDefenderExclusions)  { $Settings.LogDefenderExclusions = [bool]$raw.LogDefenderExclusions }
+                    if ($null -ne $raw.LogUacElevationEvents)  { $Settings.LogUacElevationEvents = [bool]$raw.LogUacElevationEvents }
+                    if ($null -ne $raw.LogMappedNetworkDrives) { $Settings.LogMappedNetworkDrives = [bool]$raw.LogMappedNetworkDrives }
+                    if ($null -ne $raw.LogArpNeighborTable)    { $Settings.LogArpNeighborTable   = [bool]$raw.LogArpNeighborTable }
+                    if ($null -ne $raw.LogWindowsFeatures)     { $Settings.LogWindowsFeatures    = [bool]$raw.LogWindowsFeatures }
+                    if ($null -ne $raw.LogComPortSerial)       { $Settings.LogComPortSerial      = [bool]$raw.LogComPortSerial }
+                    if ($null -ne $raw.LogFontsInstalled)      { $Settings.LogFontsInstalled     = [bool]$raw.LogFontsInstalled }
+                    if ($null -ne $raw.LogAccessibilityTools)  { $Settings.LogAccessibilityTools = [bool]$raw.LogAccessibilityTools }
+                    if ($null -ne $raw.LogVirtualMachines)     { $Settings.LogVirtualMachines    = [bool]$raw.LogVirtualMachines }
+                    if ($null -ne $raw.LogAppCrashDumps)       { $Settings.LogAppCrashDumps      = [bool]$raw.LogAppCrashDumps }
+                    if ($null -ne $raw.LogWindowsStoreApps)    { $Settings.LogWindowsStoreApps   = [bool]$raw.LogWindowsStoreApps }
+                    if ($null -ne $raw.LogActiveTcpStates)     { $Settings.LogActiveTcpStates    = [bool]$raw.LogActiveTcpStates }
                     if ($null -ne $raw.ExcludedProcesses) {
                         $merged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                         $merged.Add("AngelSystemLoggerPro") | Out-Null
@@ -2307,6 +2335,402 @@ public static class AngelClipProbe {
                             -Details "Peak Temp: ${maxC}C | Zones: $tempStr" `
                             -Severity $(if ($maxC -ge 85) { "Warning" } else { "Info" }) -Publisher "Hardware Telemetry" -IsSigned $true
                     }
+                }
+            }
+        } catch { }
+    }
+
+    # --- AR. Browser Extensions Installed / Removed (Chrome, Edge, Brave) ---
+    if ($Settings.LogBrowserExtensions -and ($LoopCounter % 25 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $extRoots = @(
+                @{ Name="Chrome"; Path=(Join-Path $env:LOCALAPPDATA "Google\Chrome\User Data\Default\Extensions") },
+                @{ Name="Edge";   Path=(Join-Path $env:LOCALAPPDATA "Microsoft\Edge\User Data\Default\Extensions") },
+                @{ Name="Brave";  Path=(Join-Path $env:LOCALAPPDATA "BraveSoftware\Brave-Browser\User Data\Default\Extensions") }
+            )
+            $curExt = @{}
+            foreach ($er in $extRoots) {
+                if (Test-Path $er.Path) {
+                    foreach ($dir in (Get-ChildItem -Path $er.Path -Directory -ErrorAction SilentlyContinue)) {
+                        $curExt["$($er.Name):$($dir.Name)"] = $dir.FullName
+                    }
+                }
+            }
+            if ($null -eq $script:SeenBrowserExts) {
+                $script:SeenBrowserExts = $curExt
+            } else {
+                foreach ($k in $curExt.Keys) {
+                    if (-not $script:SeenBrowserExts.ContainsKey($k)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "BROWSER EXT" `
+                            -Title "Browser extension installed: $k" `
+                            -Subtitle "New extension folder added to Chromium browser profile" `
+                            -Details "Extension: $k | Path: $($curExt[$k])" `
+                            -Severity "Warning" -Publisher "Browser Extension" -IsSigned $false
+                    }
+                }
+                foreach ($k in $script:SeenBrowserExts.Keys) {
+                    if (-not $curExt.ContainsKey($k)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "BROWSER EXT" `
+                            -Title "Browser extension removed: $k" `
+                            -Subtitle "Extension folder removed from browser profile" `
+                            -Details "Extension: $k" -Severity "Info" -Publisher "Browser Extension" -IsSigned $true
+                    }
+                }
+                $script:SeenBrowserExts = $curExt
+            }
+        } catch { }
+    }
+
+    # --- AS. Windows Trusted Root Certificate Store Changes ---
+    if ($Settings.LogWindowsCertificates -and ($LoopCounter % 32 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curCerts = @{}
+            foreach ($c in (Get-ChildItem -Path "Cert:\CurrentUser\Root","Cert:\LocalMachine\Root" -ErrorAction SilentlyContinue)) {
+                if ($c.Thumbprint) { $curCerts[$c.Thumbprint] = [string]$c.Subject }
+            }
+            if ($null -eq $script:SeenRootCerts) {
+                $script:SeenRootCerts = $curCerts
+            } else {
+                foreach ($tp in $curCerts.Keys) {
+                    if (-not $script:SeenRootCerts.ContainsKey($tp)) {
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "ROOT CERT" `
+                            -Title "New Trusted Root Certificate installed: $($curCerts[$tp])" `
+                            -Subtitle "A new root CA certificate was added to Windows Certificate Store" `
+                            -Details "Thumbprint: $tp | Subject: $($curCerts[$tp])" `
+                            -Severity "Warning" -Publisher "Windows Certificates" -IsSigned $false
+                    }
+                }
+                $script:SeenRootCerts = $curCerts
+            }
+        } catch { }
+    }
+
+    # --- AT. Windows Defender Exclusions Tampering Monitor ---
+    if ($Settings.LogDefenderExclusions -and ($LoopCounter % 28 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $mp = Get-MpPreference -ErrorAction SilentlyContinue
+            if ($mp) {
+                $exclSig = (@($mp.ExclusionPath) + @($mp.ExclusionProcess) + @($mp.ExclusionExtension)) -join "|"
+                if ($null -eq $script:SeenDefExcl) {
+                    $script:SeenDefExcl = $exclSig
+                } elseif ($script:SeenDefExcl -ne $exclSig) {
+                    Emit-ActivityEvent -Category "SECURITY" -Badge "DEFENDER EXCL" `
+                        -Title "Windows Defender exclusions list was modified" `
+                        -Subtitle "Antivirus path, process, or extension exclusions changed" `
+                        -Details "Current Exclusions: $exclSig" `
+                        -Severity "Warning" -Publisher "Windows Defender" -IsSigned $false
+                    $script:SeenDefExcl = $exclSig
+                }
+            }
+        } catch { }
+    }
+
+    # --- AU. UAC / Elevated Admin Process Spawns ---
+    if ($Settings.LogUacElevationEvents -and ($LoopCounter % 6 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $uacProcs = Get-Process -Name "consent","mmc","regedit","taskmgr","diskmgmt" -ErrorAction SilentlyContinue
+            $curUac = @{}
+            foreach ($up in $uacProcs) { $curUac["$($up.ProcessName):$($up.Id)"] = $up.ProcessName }
+            if ($null -eq $script:SeenUacProcs) {
+                $script:SeenUacProcs = $curUac
+            } else {
+                foreach ($k in $curUac.Keys) {
+                    if (-not $script:SeenUacProcs.ContainsKey($k)) {
+                        $pn = $curUac[$k]
+                        $label = if ($pn -eq "consent") { "Windows UAC Elevation Prompt triggered" } else { "Administrative Windows tool launched: $pn.exe" }
+                        Emit-ActivityEvent -Category "SECURITY" -Badge "UAC / ADMIN" `
+                            -Title $label `
+                            -Subtitle "Privilege elevation or system administration utility started" `
+                            -Details "Process: $pn.exe ($k)" `
+                            -Severity "Warning" -ProcessName "$pn.exe" -Publisher "Microsoft Windows" -IsSigned $true
+                    }
+                }
+                $script:SeenUacProcs = $curUac
+            }
+        } catch { }
+    }
+
+    # --- AV. Mapped Network Drives (Win32_MappedLogicalDisk) ---
+    if ($Settings.LogMappedNetworkDrives -and ($LoopCounter % 26 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curMapped = @{}
+            foreach ($md in (Get-CimInstance Win32_MappedLogicalDisk -ErrorAction SilentlyContinue)) {
+                if ($md.DeviceID) { $curMapped[$md.DeviceID] = [string]$md.ProviderName }
+            }
+            if ($null -eq $script:SeenMappedDrives) {
+                $script:SeenMappedDrives = $curMapped
+            } else {
+                foreach ($d in $curMapped.Keys) {
+                    if (-not $script:SeenMappedDrives.ContainsKey($d)) {
+                        Emit-ActivityEvent -Category "NETWORK" -Badge "MAPPED DRIVE" `
+                            -Title "Network drive mapped: $d -> $($curMapped[$d])" `
+                            -Subtitle "New remote SMB/network drive mounted on this PC" `
+                            -Details "Drive: $d | Target: $($curMapped[$d])" `
+                            -Severity "Info" -Publisher "Windows Storage" -IsSigned $true
+                    }
+                }
+                foreach ($d in $script:SeenMappedDrives.Keys) {
+                    if (-not $curMapped.ContainsKey($d)) {
+                        Emit-ActivityEvent -Category "NETWORK" -Badge "MAPPED DRIVE" `
+                            -Title "Network drive disconnected: $d" `
+                            -Subtitle "Previously mapped remote drive was unmounted" `
+                            -Details "Drive: $d | Previous: $($script:SeenMappedDrives[$d])" `
+                            -Severity "Info" -Publisher "Windows Storage" -IsSigned $true
+                    }
+                }
+                $script:SeenMappedDrives = $curMapped
+            }
+        } catch { }
+    }
+
+    # --- AW. Local LAN / ARP Neighbor Devices ---
+    if ($Settings.LogArpNeighborTable -and ($LoopCounter % 30 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curArp = @{}
+            foreach ($nb in (Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Reachable' -or $_.State -eq 'Stale' })) {
+                if ($nb.IPAddress -and $nb.LinkLayerAddress -and $nb.LinkLayerAddress -ne '00-00-00-00-00-00' -and $nb.LinkLayerAddress -ne 'FF-FF-FF-FF-FF-FF') {
+                    $curArp[$nb.IPAddress] = $nb.LinkLayerAddress
+                }
+            }
+            if ($null -eq $script:SeenArpDevices) {
+                $script:SeenArpDevices = $curArp
+            } else {
+                foreach ($ip in $curArp.Keys) {
+                    if (-not $script:SeenArpDevices.ContainsKey($ip)) {
+                        Emit-ActivityEvent -Category "NETWORK" -Badge "LAN DEVICE" `
+                            -Title "New LAN / ARP neighbor detected: $ip" `
+                            -Subtitle "Local network device MAC: $($curArp[$ip])" `
+                            -Details "IP: $ip | MAC: $($curArp[$ip])" `
+                            -Severity "Info" -RemoteIp $ip -Publisher "Local Network" -IsSigned $true
+                    }
+                }
+                $script:SeenArpDevices = $curArp
+            }
+        } catch { }
+    }
+
+    # --- AX. Windows Optional Features / Capabilities Changes ---
+    if ($Settings.LogWindowsFeatures -and ($LoopCounter % 45 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curFeat = @{}
+            foreach ($ft in (Get-CimInstance Win32_OptionalFeature -Filter "InstallState=1" -ErrorAction SilentlyContinue)) {
+                if ($ft.Name) { $curFeat[$ft.Name] = 1 }
+            }
+            if ($null -eq $script:SeenWinFeatures) {
+                $script:SeenWinFeatures = $curFeat
+            } else {
+                foreach ($fn in $curFeat.Keys) {
+                    if (-not $script:SeenWinFeatures.ContainsKey($fn)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "WIN FEATURE" `
+                            -Title "Windows Optional Feature enabled: $fn" `
+                            -Subtitle "A Windows OS component was installed or activated" `
+                            -Details "Feature: $fn" -Severity "Warning" -Publisher "Microsoft Windows" -IsSigned $true
+                    }
+                }
+                $script:SeenWinFeatures = $curFeat
+            }
+        } catch { }
+    }
+
+    # --- AY. Serial / COM Hardware Ports ---
+    if ($Settings.LogComPortSerial -and ($LoopCounter % 20 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curCom = @{}
+            $regCom = Get-ItemProperty -Path "HKLM:\HARDWARE\DEVICEMAP\SERIALCOMM" -ErrorAction SilentlyContinue
+            if ($regCom) {
+                foreach ($prop in $regCom.PSObject.Properties) {
+                    if ($prop.Name -notlike "PS*") { $curCom[$prop.Value] = $prop.Name }
+                }
+            }
+            if ($null -eq $script:SeenComPorts) {
+                $script:SeenComPorts = $curCom
+            } else {
+                foreach ($cp in $curCom.Keys) {
+                    if (-not $script:SeenComPorts.ContainsKey($cp)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "COM PORT" `
+                            -Title "Serial / COM port connected: $cp" `
+                            -Subtitle "Hardware serial interface attached ($($curCom[$cp]))" `
+                            -Details "Port: $cp | Device: $($curCom[$cp])" -Severity "Info" -Publisher "Hardware" -IsSigned $true
+                    }
+                }
+                foreach ($cp in $script:SeenComPorts.Keys) {
+                    if (-not $curCom.ContainsKey($cp)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "COM PORT" `
+                            -Title "Serial / COM port removed: $cp" `
+                            -Subtitle "Hardware serial interface disconnected" `
+                            -Details "Port: $cp" -Severity "Info" -Publisher "Hardware" -IsSigned $true
+                    }
+                }
+                $script:SeenComPorts = $curCom
+            }
+        } catch { }
+    }
+
+    # --- AZ. Installed System & User Fonts ---
+    if ($Settings.LogFontsInstalled -and ($LoopCounter % 35 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curFonts = @{}
+            foreach ($fp in @("HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", "HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")) {
+                $regF = Get-ItemProperty -Path $fp -ErrorAction SilentlyContinue
+                if ($regF) {
+                    foreach ($p in $regF.PSObject.Properties) {
+                        if ($p.Name -notlike "PS*") { $curFonts[$p.Name] = [string]$p.Value }
+                    }
+                }
+            }
+            if ($null -eq $script:SeenFonts) {
+                $script:SeenFonts = $curFonts
+            } else {
+                foreach ($fn in $curFonts.Keys) {
+                    if (-not $script:SeenFonts.ContainsKey($fn)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "FONT ADDED" `
+                            -Title "New font installed: $fn" `
+                            -Subtitle "Font file registered in Windows Fonts" `
+                            -Details "Font: $fn | File: $($curFonts[$fn])" -Severity "Info" -Publisher "Windows Fonts" -IsSigned $true
+                    }
+                }
+                $script:SeenFonts = $curFonts
+            }
+        } catch { }
+    }
+
+    # --- BA. Windows Accessibility & Ease-of-Access Tools ---
+    if ($Settings.LogAccessibilityTools -and ($LoopCounter % 8 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curAcc = @{}
+            foreach ($ap in (Get-Process -Name "Magnify","Narrator","osk","TabTip","sethc" -ErrorAction SilentlyContinue)) {
+                $curAcc[$ap.ProcessName] = $ap.Id
+            }
+            if ($null -eq $script:SeenAccTools) {
+                $script:SeenAccTools = $curAcc
+            } else {
+                foreach ($an in $curAcc.Keys) {
+                    if (-not $script:SeenAccTools.ContainsKey($an)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "ACCESSIBILITY" `
+                            -Title "Accessibility tool turned ON: $an.exe" `
+                            -Subtitle "Windows Ease-of-Access utility started (PID $($curAcc[$an]))" `
+                            -Details "Tool: $an.exe | PID: $($curAcc[$an])" `
+                            -Severity "Info" -Pid $curAcc[$an] -ProcessName "$an.exe" -Publisher "Microsoft Windows" -IsSigned $true
+                    }
+                }
+                foreach ($an in $script:SeenAccTools.Keys) {
+                    if (-not $curAcc.ContainsKey($an)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "ACCESSIBILITY" `
+                            -Title "Accessibility tool turned OFF: $an.exe" `
+                            -Subtitle "Windows Ease-of-Access utility closed" `
+                            -Details "Tool: $an.exe" -Severity "Info" -Publisher "Microsoft Windows" -IsSigned $true
+                    }
+                }
+                $script:SeenAccTools = $curAcc
+            }
+        } catch { }
+    }
+
+    # --- BB. Virtual Machines & Container Engines (WSL2, Hyper-V, Docker, VMware, VirtualBox) ---
+    if ($Settings.LogVirtualMachines -and ($LoopCounter % 16 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curVm = @{}
+            foreach ($vp in (Get-Process -Name "vmmem","vmmemWSL","wsl","vmwp","vmware-vmx","VirtualBoxVM","com.docker.backend" -ErrorAction SilentlyContinue)) {
+                $curVm[$vp.ProcessName] = $vp.Id
+            }
+            if ($null -eq $script:SeenVmProcs) {
+                $script:SeenVmProcs = $curVm
+            } else {
+                foreach ($vn in $curVm.Keys) {
+                    if (-not $script:SeenVmProcs.ContainsKey($vn)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "VM / WSL" `
+                            -Title "Virtualization / Container engine started: $vn" `
+                            -Subtitle "WSL2, Hyper-V, Docker, or VM runtime became active" `
+                            -Details "Engine: $vn | PID: $($curVm[$vn])" `
+                            -Severity "Info" -Pid $curVm[$vn] -ProcessName "$vn.exe" -Publisher "Virtualization" -IsSigned $true
+                    }
+                }
+                foreach ($vn in $script:SeenVmProcs.Keys) {
+                    if (-not $curVm.ContainsKey($vn)) {
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "VM / WSL" `
+                            -Title "Virtualization / Container engine stopped: $vn" `
+                            -Subtitle "Virtual machine or container runtime exited" `
+                            -Details "Engine: $vn" -Severity "Info" -Publisher "Virtualization" -IsSigned $true
+                    }
+                }
+                $script:SeenVmProcs = $curVm
+            }
+        } catch { }
+    }
+
+    # --- BC. Application Crash Dumps & Minidumps ---
+    if ($Settings.LogAppCrashDumps -and ($LoopCounter % 18 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curDumps = @{}
+            foreach ($dp in @((Join-Path $env:LOCALAPPDATA "CrashDumps"), "C:\Windows\Minidump")) {
+                if (Test-Path $dp) {
+                    foreach ($df in (Get-ChildItem -Path $dp -Filter "*.dmp" -ErrorAction SilentlyContinue)) {
+                        $curDumps[$df.FullName] = $df.Length
+                    }
+                }
+            }
+            if ($null -eq $script:SeenCrashDumps) {
+                $script:SeenCrashDumps = $curDumps
+            } else {
+                foreach ($dfp in $curDumps.Keys) {
+                    if (-not $script:SeenCrashDumps.ContainsKey($dfp)) {
+                        $szMb = [math]::Round($curDumps[$dfp] / 1MB, 2)
+                        Emit-ActivityEvent -Category "SYSTEM" -Badge "CRASH DUMP" `
+                            -Title "New crash dump created: $(Split-Path -Leaf $dfp) ($szMb MB)" `
+                            -Subtitle "Windows recorded a process or kernel crash dump" `
+                            -Details "Path: $dfp | Size: $szMb MB" `
+                            -Severity "Warning" -Publisher "Windows Error Reporting" -IsSigned $true
+                    }
+                }
+                $script:SeenCrashDumps = $curDumps
+            }
+        } catch { }
+    }
+
+    # --- BD. Microsoft Store / UWP App Packages ---
+    if ($Settings.LogWindowsStoreApps -and ($LoopCounter % 40 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $curAppx = @{}
+            foreach ($ax in (Get-AppxPackage -ErrorAction SilentlyContinue)) {
+                if ($ax.Name) { $curAppx[$ax.Name] = [string]$ax.Version }
+            }
+            if ($null -eq $script:SeenAppxPkgs) {
+                $script:SeenAppxPkgs = $curAppx
+            } else {
+                foreach ($an in $curAppx.Keys) {
+                    if (-not $script:SeenAppxPkgs.ContainsKey($an)) {
+                        Emit-ActivityEvent -Category "APP" -Badge "STORE APP" `
+                            -Title "Microsoft Store app installed: $an ($($curAppx[$an]))" `
+                            -Subtitle "New UWP / Store package added for current user" `
+                            -Details "Package: $an | Version: $($curAppx[$an])" `
+                            -Severity "Info" -Publisher "Microsoft Store" -IsSigned $true
+                    } elseif ($script:SeenAppxPkgs[$an] -ne $curAppx[$an]) {
+                        Emit-ActivityEvent -Category "APP" -Badge "STORE UPDATE" `
+                            -Title "Microsoft Store app updated: $an ($($script:SeenAppxPkgs[$an]) -> $($curAppx[$an]))" `
+                            -Subtitle "Store package updated in background" `
+                            -Details "Package: $an | Version: $($script:SeenAppxPkgs[$an]) -> $($curAppx[$an])" `
+                            -Severity "Info" -Publisher "Microsoft Store" -IsSigned $true
+                    }
+                }
+                $script:SeenAppxPkgs = $curAppx
+            }
+        } catch { }
+    }
+
+    # --- BE. Suspicious TCP Socket States (SYN_SENT / Port-Scan Bursts) ---
+    if ($Settings.LogActiveTcpStates -and ($LoopCounter % 10 -eq 0 -or $ForceSnapshot)) {
+        try {
+            $synList = @(Get-NetTCPConnection -State SynSent -ErrorAction SilentlyContinue)
+            if ($synList.Count -ge 4) {
+                $topPid = ($synList | Group-Object OwningProcess | Sort-Object Count -Descending | Select-Object -First 1)
+                if ($topPid) {
+                    $procObj = Get-Process -Id ([int]$topPid.Name) -ErrorAction SilentlyContinue
+                    $pName = if ($procObj) { $procObj.ProcessName } else { "PID $($topPid.Name)" }
+                    Emit-ActivityEvent -Category "NETWORK" -Badge "SYN BURST" `
+                        -Title "High outbound SYN_SENT burst: $($synList.Count) pending connections ($pName)" `
+                        -Subtitle "Multiple simultaneous outbound TCP handshakes detected" `
+                        -Details "Top Process: $pName (PID $($topPid.Name)) | SYN_SENT Count: $($synList.Count)" `
+                        -Severity "Warning" -Pid ([int]$topPid.Name) -ProcessName "$pName.exe" -Publisher "Network Telemetry" -IsSigned $true
                 }
             }
         } catch { }

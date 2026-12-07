@@ -67,6 +67,20 @@ namespace AngelSystemLoggerPro
         public bool LogNetBandwidth { get; set; }
         public bool LogSystemToggles { get; set; }
         public bool LogThermalSensors { get; set; }
+        public bool LogBrowserExtensions { get; set; }
+        public bool LogWindowsCertificates { get; set; }
+        public bool LogDefenderExclusions { get; set; }
+        public bool LogUacElevationEvents { get; set; }
+        public bool LogMappedNetworkDrives { get; set; }
+        public bool LogArpNeighborTable { get; set; }
+        public bool LogWindowsFeatures { get; set; }
+        public bool LogComPortSerial { get; set; }
+        public bool LogFontsInstalled { get; set; }
+        public bool LogAccessibilityTools { get; set; }
+        public bool LogVirtualMachines { get; set; }
+        public bool LogAppCrashDumps { get; set; }
+        public bool LogWindowsStoreApps { get; set; }
+        public bool LogActiveTcpStates { get; set; }
 
         // Schedule, Quiet Hours & Security Alert settings
         public int BatteryIntervalMinutes { get; set; }
@@ -79,6 +93,7 @@ namespace AngelSystemLoggerPro
         public int QuietStartHour { get; set; }
         public int QuietEndHour { get; set; }
         public bool EnableSecurityNotifications { get; set; }
+        public bool AutoDismissSecurityNotifications { get; set; }
 
         // Display & Appearance customization
         public string AccentTheme { get; set; }
@@ -163,6 +178,20 @@ namespace AngelSystemLoggerPro
             LogNetBandwidth = true;
             LogSystemToggles = true;
             LogThermalSensors = true;
+            LogBrowserExtensions = true;
+            LogWindowsCertificates = true;
+            LogDefenderExclusions = true;
+            LogUacElevationEvents = true;
+            LogMappedNetworkDrives = true;
+            LogArpNeighborTable = true;
+            LogWindowsFeatures = true;
+            LogComPortSerial = true;
+            LogFontsInstalled = true;
+            LogAccessibilityTools = true;
+            LogVirtualMachines = true;
+            LogAppCrashDumps = true;
+            LogWindowsStoreApps = true;
+            LogActiveTcpStates = true;
 
             BatteryIntervalMinutes = 5;
             AutoPauseResumeEnabled = false;
@@ -174,6 +203,7 @@ namespace AngelSystemLoggerPro
             QuietStartHour = 22;
             QuietEndHour = 7;
             EnableSecurityNotifications = true;
+            AutoDismissSecurityNotifications = false;
 
             AccentTheme = "#D5A449";
             WindowOpacityPercent = 100;
@@ -332,6 +362,20 @@ namespace AngelSystemLoggerPro
                             s.LogNetBandwidth = ReadBool(d, "LogNetBandwidth", true);
                             s.LogSystemToggles = ReadBool(d, "LogSystemToggles", true);
                             s.LogThermalSensors = ReadBool(d, "LogThermalSensors", true);
+                            s.LogBrowserExtensions = ReadBool(d, "LogBrowserExtensions", true);
+                            s.LogWindowsCertificates = ReadBool(d, "LogWindowsCertificates", true);
+                            s.LogDefenderExclusions = ReadBool(d, "LogDefenderExclusions", true);
+                            s.LogUacElevationEvents = ReadBool(d, "LogUacElevationEvents", true);
+                            s.LogMappedNetworkDrives = ReadBool(d, "LogMappedNetworkDrives", true);
+                            s.LogArpNeighborTable = ReadBool(d, "LogArpNeighborTable", true);
+                            s.LogWindowsFeatures = ReadBool(d, "LogWindowsFeatures", true);
+                            s.LogComPortSerial = ReadBool(d, "LogComPortSerial", true);
+                            s.LogFontsInstalled = ReadBool(d, "LogFontsInstalled", true);
+                            s.LogAccessibilityTools = ReadBool(d, "LogAccessibilityTools", true);
+                            s.LogVirtualMachines = ReadBool(d, "LogVirtualMachines", true);
+                            s.LogAppCrashDumps = ReadBool(d, "LogAppCrashDumps", true);
+                            s.LogWindowsStoreApps = ReadBool(d, "LogWindowsStoreApps", true);
+                            s.LogActiveTcpStates = ReadBool(d, "LogActiveTcpStates", true);
 
                             s.BatteryIntervalMinutes = ReadInt(d, "BatteryIntervalMinutes", 5, 1);
                             s.AutoPauseResumeEnabled = ReadBool(d, "AutoPauseResumeEnabled", false);
@@ -343,6 +387,7 @@ namespace AngelSystemLoggerPro
                             s.QuietStartHour = ReadInt(d, "QuietStartHour", 22, 0);
                             s.QuietEndHour = ReadInt(d, "QuietEndHour", 7, 0);
                             s.EnableSecurityNotifications = ReadBool(d, "EnableSecurityNotifications", true);
+                            s.AutoDismissSecurityNotifications = ReadBool(d, "AutoDismissSecurityNotifications", false);
 
                             s.AccentTheme = ReadString(d, "AccentTheme", "#D5A449");
                             s.WindowOpacityPercent = ReadInt(d, "WindowOpacityPercent", 100, 70);

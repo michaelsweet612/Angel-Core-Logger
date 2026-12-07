@@ -601,7 +601,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.7.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -2676,12 +2676,67 @@ namespace AngelSystemLoggerPro
                 appLabel, item.VerdictReason);
             if (body.Length > 240) body = body.Substring(0, 237) + "...";
 
+            bool autoDismiss = _settings.AutoDismissSecurityNotifications;
+            WinForms.ToolTipIcon tipIcon = item.Verdict == "THREAT" ? WinForms.ToolTipIcon.Error : WinForms.ToolTipIcon.Warning;
+
+            if (autoDismiss)
+            {
+                try { _trayIcon.ShowBalloonTip(5000, title, body, tipIcon); } catch { }
+                return;
+            }
+
+            // Persistent Windows 10/11 Notification Center Toast (does NOT auto-dismiss)
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                bool toastSent = TrySendPersistentWindowsToast(title, body);
+                if (!toastSent)
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try { _trayIcon.ShowBalloonTip(30000, title, body, tipIcon); } catch { }
+                    }));
+                }
+            });
+        }
+
+        private static bool TrySendPersistentWindowsToast(string title, string body)
+        {
             try
             {
-                _trayIcon.ShowBalloonTip(5000, title, body,
-                    item.Verdict == "THREAT" ? WinForms.ToolTipIcon.Error : WinForms.ToolTipIcon.Warning);
+                string escTitle = System.Security.SecurityElement.Escape(title ?? "Security Alert");
+                string escBody = System.Security.SecurityElement.Escape(body ?? "");
+                string uniqueTag = "acl" + (DateTime.UtcNow.Ticks % 1000000000L).ToString();
+
+                string psScript =
+                    "$ErrorActionPreference='Stop';" +
+                    "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null;" +
+                    "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null;" +
+                    "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument;" +
+                    "$xml.LoadXml(\"<toast scenario='reminder'><visual><binding template='ToastGeneric'><text>" + escTitle + "</text><text>" + escBody + "</text></binding></visual></toast>\");" +
+                    "$toast = New-Object Windows.UI.Notifications.ToastNotification $xml;" +
+                    "$toast.Tag = '" + uniqueTag + "';" +
+                    "$toast.Group = 'AngelCoreSecurity';" +
+                    "$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';" +
+                    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast);";
+
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoLogo -NoProfile -WindowStyle Hidden -EncodedCommand " + encoded,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null && p.WaitForExit(4500))
+                    {
+                        return p.ExitCode == 0;
+                    }
+                }
             }
             catch { }
+            return false;
         }
 
         private void AddSyntheticEvent(string category, string badge, string title, string subtitle, string details, string severity)
