@@ -267,7 +267,7 @@ namespace AngelSystemLoggerPro
             parentText.Text = string.IsNullOrEmpty(_item.ParentChain) ? (_item.Pid > 0 ? string.Format("PID {0}", _item.Pid) : "N/A") : _item.ParentChain;
             pathText.Text = string.IsNullOrEmpty(_item.ProcessPath) ? "Protected / Not Applicable" : _item.ProcessPath;
             endpointText.Text = string.IsNullOrEmpty(_item.EndpointDisplay) ? "No external network endpoint" : _item.EndpointDisplay;
-            cmdBox.Text = string.IsNullOrEmpty(_item.CommandLine) ? (_item.Details ?? "—") : _item.CommandLine;
+            cmdBox.Text = string.IsNullOrEmpty(_item.CommandLine) ? (_item.Details ?? "—") : IpPrivacyHelper.ApplyIpMask(_item.CommandLine, _item.MaskIp);
 
             bool hasPath = !string.IsNullOrEmpty(_item.ProcessPath);
             bool canMute = hasProc && !_item.ProcessName.StartsWith("AngelSystemLoggerPro", StringComparison.OrdinalIgnoreCase);
@@ -349,7 +349,7 @@ namespace AngelSystemLoggerPro
             if (!string.IsNullOrEmpty(_item.EndpointDisplay))
                 sb.AppendLine("Endpoint: " + _item.EndpointDisplay);
             if (!string.IsNullOrEmpty(_item.CommandLine))
-                sb.AppendLine("Command Line: " + _item.CommandLine);
+                sb.AppendLine("Command Line: " + IpPrivacyHelper.ApplyIpMask(_item.CommandLine, _item.MaskIp));
             Clipboard.SetText(sb.ToString());
         }
     }

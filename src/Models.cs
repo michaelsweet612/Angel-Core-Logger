@@ -560,11 +560,12 @@ namespace AngelSystemLoggerPro
             get
             {
                 string sub = IpPrivacyHelper.ApplyIpMask(RawSubtitle, _maskIp);
-                if (!string.IsNullOrEmpty(_resolvedHost) &&
-                    sub.IndexOf(_resolvedHost, StringComparison.OrdinalIgnoreCase) < 0 &&
-                    (RawTitle ?? "").IndexOf(_resolvedHost, StringComparison.OrdinalIgnoreCase) < 0)
+                string host = IpPrivacyHelper.ApplyIpMask(_resolvedHost, _maskIp);
+                if (!string.IsNullOrEmpty(host) &&
+                    sub.IndexOf(host, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    (RawTitle ?? "").IndexOf(host, StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    return string.Format("{0} • Endpoint: {1}", sub, _resolvedHost);
+                    return string.Format("{0} • Endpoint: {1}", sub, host);
                 }
                 return sub;
             }
@@ -580,10 +581,11 @@ namespace AngelSystemLoggerPro
             get
             {
                 if (string.IsNullOrEmpty(RemoteIp)) return "";
-                string ipText = IpPrivacyHelper.ApplyIpMask(RemoteIp, _maskIp);
-                if (RemotePort > 0) ipText = string.Format("{0}:{1}", ipText, RemotePort);
-                if (!string.IsNullOrEmpty(_resolvedHost))
-                    return string.Format("{0} ({1})", ipText, _resolvedHost);
+                string ipText = _maskIp ? "[IP MASKED]" : RemoteIp;
+                if (!_maskIp && RemotePort > 0) ipText = string.Format("{0}:{1}", ipText, RemotePort);
+                string host = IpPrivacyHelper.ApplyIpMask(_resolvedHost, _maskIp);
+                if (!string.IsNullOrEmpty(host))
+                    return string.Format("{0} ({1})", ipText, host);
                 return ipText;
             }
         }
@@ -847,7 +849,8 @@ namespace AngelSystemLoggerPro
             get
             {
                 string rem = IpPrivacyHelper.ApplyIpMask(RawRemoteEndpoint, _maskIp);
-                string hostPart = !string.IsNullOrEmpty(_resolvedHost) ? string.Format("  ({0})", _resolvedHost) : "";
+                string host = IpPrivacyHelper.ApplyIpMask(_resolvedHost, _maskIp);
+                string hostPart = !string.IsNullOrEmpty(host) ? string.Format("  ({0})", host) : "";
                 return string.Format("Remote: {0}{1}  •  {2}", rem, hostPart, PortMeaning);
             }
         }

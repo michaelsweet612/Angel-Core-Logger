@@ -77,8 +77,14 @@ namespace AngelSystemLoggerPro
         public static string ApplyIpMask(string text, bool mask)
         {
             if (!mask || string.IsNullOrEmpty(text)) return text ?? "";
-            string masked = Regex.Replace(text, @"\b(?:\d{1,3}\.){3}\d{1,3}\b", m => Regex.Replace(m.Value, @"\d", "#"));
-            masked = Regex.Replace(masked, @"(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:]+", m => Regex.Replace(m.Value, @"[0-9a-fA-F]", "#"));
+            // 1. Bracketed IPv6 with optional :port or %scope (e.g. [fe80::1%12]:443)
+            string masked = Regex.Replace(text, @"\[[0-9a-fA-F:]+(?:%[^\]]+)?\](?::\d{1,5})?", "[IP MASKED]");
+            // 2. IPv4 with optional :port or /cidr (e.g. 192.168.1.1:443, 10.0.0.1/24)
+            masked = Regex.Replace(masked, @"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5}|/\d{1,2})?(?![\d.])", "[IP MASKED]");
+            // 3. Unbracketed IPv6 with optional %scope or /prefix (e.g. 2607:f8b0::200e, fe80::1%14, ::1)
+            masked = Regex.Replace(masked, @"(?<![0-9a-fA-F:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[0-9a-zA-Z_.-]+)?(?:/\d{1,3})?(?![0-9a-fA-F:])", "[IP MASKED]");
+            // 4. Reverse-DNS / dash-encoded IPv4 in hostnames (e.g. 142-250-80-14.example.com)
+            masked = Regex.Replace(masked, @"(?<![\d-])(?:\d{1,3}-){3}\d{1,3}(?![\d-])", "[IP MASKED]");
             return masked;
         }
 
