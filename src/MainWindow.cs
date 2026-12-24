@@ -607,7 +607,7 @@ namespace AngelSystemLoggerPro
                     <Ellipse Width='8' Height='8' Fill='#34D399' Margin='0,0,8,0'/>
                     <TextBlock Text='Real-Time Local System Telemetry' Foreground='#D4D4D8' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.2' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.9.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                     <Border x:Name='PrivBadge' Background='#22222A' BorderBrush='#33333E' BorderThickness='1' CornerRadius='4' Padding='6,1' Margin='6,0,0,0' VerticalAlignment='Center'>
                         <TextBlock x:Name='PrivBadgeText' Text='STANDARD MODE' FontSize='9.5' FontWeight='Bold' Foreground='#A1A1AA'/>
@@ -1916,6 +1916,8 @@ namespace AngelSystemLoggerPro
                 if (ThreatAnalyzer.NormalizeProcessKey(ev.ProcessName) == key)
                 {
                     ThreatAnalyzer.EvaluateEvent(ev, _settings);
+                    if (!_securityAlerts.Contains(ev) && (ev.Verdict == "SUSPICIOUS" || ev.Verdict == "THREAT" || ev.Verdict == "TRUSTED"))
+                        _securityAlerts.Add(ev);
                 }
             }
             foreach (ActivityEventItem sec in _securityAlerts)
@@ -2601,8 +2603,28 @@ namespace AngelSystemLoggerPro
             }
         }
 
+        private bool IsIgnoredByFileName(params string[] fields)
+        {
+            if (_settings.IgnoreFileNames == null) return false;
+            foreach (string frag in _settings.IgnoreFileNames)
+            {
+                if (string.IsNullOrWhiteSpace(frag)) continue;
+                foreach (string f in fields)
+                {
+                    if (!string.IsNullOrEmpty(f) && f.IndexOf(frag.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                }
+            }
+            return false;
+        }
+
         private void IngestEventDict(Dictionary<string, object> d)
         {
+            string ignPath = JsonHelper.GetStr(d, "processPath");
+            string ignLeaf = "";
+            try { ignLeaf = string.IsNullOrEmpty(ignPath) ? "" : Path.GetFileName(ignPath); } catch { ignLeaf = ignPath; }
+            if (IsIgnoredByFileName(JsonHelper.GetStr(d, "processName"), ignLeaf, JsonHelper.GetStr(d, "title"), JsonHelper.GetStr(d, "subtitle")))
+                return;
+
             string category = JsonHelper.GetStr(d, "category", "SYSTEM");
             string badge = JsonHelper.GetStr(d, "badge", "EVENT");
             string severity = JsonHelper.GetStr(d, "severity", "Info");
@@ -2664,7 +2686,7 @@ namespace AngelSystemLoggerPro
             bool shouldNotify = ThreatAnalyzer.EvaluateEvent(item, _settings);
             InsertActivityItem(item);
 
-            if (item.Verdict == "SUSPICIOUS" || item.Verdict == "THREAT")
+            if (item.Verdict == "SUSPICIOUS" || item.Verdict == "THREAT" || item.Verdict == "TRUSTED")
             {
                 _securityAlerts.Insert(0, item);
                 if (_securityAlerts.Count > 250)

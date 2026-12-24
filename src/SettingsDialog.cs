@@ -80,6 +80,8 @@ namespace AngelSystemLoggerPro
         // Muted processes & remembered verdicts controls
         private ListBox _excludedListBox;
         private TextBox _addProcBox;
+        private ListBox _ignoreListBox;
+        private TextBox _addIgnoreBox;
         private ListBox _verdictsListBox;
 
         public SettingsDialog(Window owner, AppSettings settings, string exePath,
@@ -243,7 +245,7 @@ namespace AngelSystemLoggerPro
                 <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                     <TextBlock Text='Global Settings &amp; Personalization' Foreground='#F4F4F5' FontSize='14' FontWeight='SemiBold' VerticalAlignment='Center'/>
                     <Border Background='#272730' BorderBrush='#383844' BorderThickness='1' CornerRadius='4' Padding='5,1' Margin='8,0,0,0' VerticalAlignment='Center'>
-                        <TextBlock x:Name='VersionBadgeText' Text='v3.8.2' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
+                        <TextBlock x:Name='VersionBadgeText' Text='v3.9.0' FontSize='10' FontWeight='Bold' Foreground='#D5A449'/>
                     </Border>
                 </StackPanel>
                 <Button x:Name='DlgCloseX' Content='✕' Width='32' Height='28' HorizontalAlignment='Right' VerticalAlignment='Center'
@@ -652,7 +654,35 @@ namespace AngelSystemLoggerPro
                                        Foreground='#A1A1AA' FontSize='12' TextWrapping='Wrap' Margin='0,0,0,8'/>
                             <ListBox x:Name='VerdictsListBox' Height='115' Background='#151518' Foreground='#E4E4E7' BorderBrush='#2E2E36' BorderThickness='1'
                                      FontFamily='Consolas' FontSize='12'/>
-                            <Button x:Name='RemoveVerdictBtn' Style='{StaticResource DlgDarkBtn}' Content='Clear Selected Verdict' HorizontalAlignment='Left' Margin='0,8,0,0'/>
+                            <WrapPanel Margin='0,8,0,0'>
+                                <Button x:Name='VerdictSafeBtn' Style='{StaticResource DlgDarkBtn}' Content='Set Safe' Foreground='#34D399' Margin='0,0,8,0'/>
+                                <Button x:Name='VerdictSuspBtn' Style='{StaticResource DlgDarkBtn}' Content='Set Suspicious' Foreground='#FBBF24' Margin='0,0,8,0'/>
+                                <Button x:Name='VerdictThreatBtn' Style='{StaticResource DlgDarkBtn}' Content='Set Threat' Foreground='#F87171' Margin='0,0,8,0'/>
+                                <Button x:Name='RemoveVerdictBtn' Style='{StaticResource DlgDarkBtn}' Content='Clear Selected Verdict'/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text='IGNORE LIST (FILE NAMES)' Foreground='#D5A449' FontSize='10.5' FontWeight='Bold' Margin='0,0,0,8'/>
+                    <Border Background='#202026' BorderBrush='#2E2E36' BorderThickness='1' CornerRadius='8' Padding='14,12' Margin='0,0,0,14'>
+                        <StackPanel>
+                            <TextBlock Text='This will ignore files with this name in it. Anything containing a word below is never logged or flagged.'
+                                       Foreground='#A1A1AA' FontSize='12' TextWrapping='Wrap' Margin='0,0,0,8'/>
+                            <Grid Margin='0,0,0,8'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <Border Background='#151518' BorderBrush='#303038' BorderThickness='1' CornerRadius='6' Height='32'>
+                                    <TextBox x:Name='AddIgnoreBox' Background='Transparent' Foreground='#F4F4F5' CaretBrush='#D5A449'
+                                             BorderThickness='0' Padding='10,0' VerticalContentAlignment='Center' FontSize='12.5'
+                                             ToolTip='Part of a file name (e.g. template)'/>
+                                </Border>
+                                <Button x:Name='AddIgnoreBtn' Grid.Column='1' Style='{StaticResource DlgDarkBtn}' Content='+ Add' Margin='8,0,0,0' Padding='12,5'/>
+                            </Grid>
+                            <ListBox x:Name='IgnoreListBox' Height='100' Background='#151518' Foreground='#E4E4E7' BorderBrush='#2E2E36' BorderThickness='1'
+                                     FontFamily='Consolas' FontSize='12'/>
+                            <Button x:Name='RemoveIgnoreBtn' Style='{StaticResource DlgDarkBtn}' Content='Remove Selected' HorizontalAlignment='Left' Margin='0,8,0,0'/>
                         </StackPanel>
                     </Border>
 
@@ -956,6 +986,38 @@ namespace AngelSystemLoggerPro
                 }
             };
 
+            Action<string> setSelectedVerdict = verdict =>
+            {
+                if (_verdictsListBox.SelectedItem == null) return;
+                string sel = _verdictsListBox.SelectedItem.ToString();
+                int sep = sel.IndexOf(" -> ");
+                if (sep <= 0) return;
+                string procKey = sel.Substring(0, sep).Trim();
+                _settings.ProcessVerdicts[procKey] = verdict;
+                int idx = _verdictsListBox.Items.IndexOf(sel);
+                _verdictsListBox.Items[idx] = string.Format("{0} -> {1}", procKey, verdict);
+                _verdictsListBox.SelectedIndex = idx;
+            };
+            ((Button)root.FindName("VerdictSafeBtn")).Click += (s, e) => setSelectedVerdict("SAFE");
+            ((Button)root.FindName("VerdictSuspBtn")).Click += (s, e) => setSelectedVerdict("SUSPICIOUS");
+            ((Button)root.FindName("VerdictThreatBtn")).Click += (s, e) => setSelectedVerdict("THREAT");
+
+            _ignoreListBox = (ListBox)root.FindName("IgnoreListBox");
+            _addIgnoreBox = (TextBox)root.FindName("AddIgnoreBox");
+            ((Button)root.FindName("AddIgnoreBtn")).Click += (s, e) =>
+            {
+                string val = (_addIgnoreBox.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(val)) return;
+                foreach (object it in _ignoreListBox.Items)
+                    if (it.ToString().Equals(val, StringComparison.OrdinalIgnoreCase)) { _addIgnoreBox.Text = ""; return; }
+                _ignoreListBox.Items.Add(val);
+                _addIgnoreBox.Text = "";
+            };
+            ((Button)root.FindName("RemoveIgnoreBtn")).Click += (s, e) =>
+            {
+                if (_ignoreListBox.SelectedItem != null) _ignoreListBox.Items.Remove(_ignoreListBox.SelectedItem);
+            };
+
             _excludedListBox = (ListBox)root.FindName("ExcludedListBox");
             _addProcBox = (TextBox)root.FindName("AddProcBox");
             ((Button)root.FindName("AddProcBtn")).Click += (s, e) =>
@@ -1139,6 +1201,15 @@ namespace AngelSystemLoggerPro
             {
                 _excludedListBox.Items.Add(proc);
             }
+
+            _ignoreListBox.Items.Clear();
+            if (_settings.IgnoreFileNames != null)
+            {
+                foreach (string frag in _settings.IgnoreFileNames)
+                {
+                    _ignoreListBox.Items.Add(frag);
+                }
+            }
         }
 
         private void BackupSettingsToFile()
@@ -1282,6 +1353,7 @@ namespace AngelSystemLoggerPro
             dst.WindowTop = src.WindowTop;
             dst.ProcessVerdicts = new Dictionary<string, string>(src.ProcessVerdicts ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
             dst.ExcludedProcesses = new List<string>(src.ExcludedProcesses ?? new List<string>());
+            dst.IgnoreFileNames = new List<string>(src.IgnoreFileNames ?? AppSettings.DefaultIgnoreFileNames());
         }
 
         private static void SelectComboByTag(ComboBox combo, string tagVal, int fallbackIndex)
@@ -1419,6 +1491,13 @@ namespace AngelSystemLoggerPro
                 updated.Add(item.ToString());
             }
             _settings.ExcludedProcesses = updated;
+
+            List<string> ignored = new List<string>();
+            foreach (object item in _ignoreListBox.Items)
+            {
+                ignored.Add(item.ToString());
+            }
+            _settings.IgnoreFileNames = ignored;
         }
 
         private void SaveAndClose()

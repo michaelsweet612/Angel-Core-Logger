@@ -93,14 +93,14 @@ namespace AngelSystemLoggerPro
                 ApplyVerdict(item, "SUSPICIOUS", "Windowless script host launched silently in the background.");
                 return true;
             }
-            if (!item.IsSigned && (item.Category == "HIDDEN" || item.Category == "NETWORK" || badge == "PORT OPENED"))
-            {
-                ApplyVerdict(item, "SUSPICIOUS", "Unsigned / unverified binary performing background or network activity.");
-                return true;
-            }
             if (badge == "PORT OPENED" && !item.IsSigned)
             {
                 ApplyVerdict(item, "SUSPICIOUS", "Unverified process opened a local listening port for incoming connections.");
+                return true;
+            }
+            if (!item.IsSigned && (item.Category == "HIDDEN" || item.Category == "NETWORK" || badge == "PORT OPENED"))
+            {
+                ApplyVerdict(item, "SUSPICIOUS", "Unsigned / unverified binary performing background or network activity.");
                 return true;
             }
             if ((badge == "MIC ACTIVE" || badge == "CAM ACTIVE") && !item.IsSigned)

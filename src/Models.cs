@@ -115,6 +115,14 @@ namespace AngelSystemLoggerPro
 
         public List<string> ExcludedProcesses { get; set; }
 
+        // Ignore list: any event whose process / file name contains one of these fragments is dropped.
+        public List<string> IgnoreFileNames { get; set; }
+
+        public static List<string> DefaultIgnoreFileNames()
+        {
+            return new List<string> { "template", "temporarily", "temporary" };
+        }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -221,6 +229,7 @@ namespace AngelSystemLoggerPro
 
             ProcessVerdicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ExcludedProcesses = new List<string> { "AngelSystemLoggerPro", "Start-LocalLogger" };
+            IgnoreFileNames = DefaultIgnoreFileNames();
         }
 
         public static string GetAppDataDir()
@@ -435,6 +444,28 @@ namespace AngelSystemLoggerPro
                             if (!excl.Exists(p => p.Equals("Start-LocalLogger", StringComparison.OrdinalIgnoreCase)))
                                 excl.Insert(1, "Start-LocalLogger");
                             s.ExcludedProcesses = excl;
+
+                            List<string> ign = new List<string>();
+                            if (d.ContainsKey("IgnoreFileNames") && d["IgnoreFileNames"] != null)
+                            {
+                                object[] iarr = d["IgnoreFileNames"] as object[];
+                                System.Collections.ArrayList ial = d["IgnoreFileNames"] as System.Collections.ArrayList;
+                                IEnumerable<object> iitems = iarr != null ? (IEnumerable<object>)iarr : (ial != null ? (IEnumerable<object>)ial.ToArray() : null);
+                                if (iitems != null)
+                                {
+                                    foreach (object o in iitems)
+                                    {
+                                        string frag = Convert.ToString(o ?? "").Trim();
+                                        if (!string.IsNullOrEmpty(frag) && !ign.Exists(p => p.Equals(frag, StringComparison.OrdinalIgnoreCase)))
+                                            ign.Add(frag);
+                                    }
+                                }
+                                s.IgnoreFileNames = ign;
+                            }
+                            else
+                            {
+                                s.IgnoreFileNames = DefaultIgnoreFileNames();
+                            }
 
                             return s;
                         }
